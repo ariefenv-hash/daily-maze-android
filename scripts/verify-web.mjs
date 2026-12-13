@@ -51,6 +51,7 @@ const manifest = read('capacitor-daily-widget/android/src/main/AndroidManifest.x
 ok('receiver 声明 APPWIDGET_UPDATE', manifest.includes('android.appwidget.action.APPWIDGET_UPDATE'));
 ok('receiver 声明 provider meta-data', manifest.includes('android.appwidget.provider'));
 ok('receiver exported 显式', manifest.includes('android:exported='));
+ok('receiver 位于 application 内', manifest.indexOf('<application>') < manifest.indexOf('<receiver'));
 ok('插件 Java 含 @CapacitorPlugin', read('capacitor-daily-widget/android/src/main/java/com/dailymaze/capacitor/DailyWidgetPlugin.java').includes('@CapacitorPlugin(name = "DailyWidget")'));
 ok('Provider 用 RemoteViews', read('capacitor-daily-widget/android/src/main/java/com/dailymaze/capacitor/DailyWidgetProvider.java').includes('RemoteViews'));
 ok('widget 布局引用规范色', read('capacitor-daily-widget/android/src/main/res/layout/daily_widget.xml').includes('@drawable/widget_bg'));

@@ -1,14 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- 插件 manifest 会合并进宿主 app；<receiver> 必须是 <application> 的子元素 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-  <receiver
-      android:name="com.dailymaze.capacitor.DailyWidgetProvider"
-      android:exported="true"
-      android:label="每日一盘">
-    <intent-filter>
-      <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-    </intent-filter>
-    <meta-data
-        android:name="android.appwidget.provider"
-        android:resource="@xml/daily_widget_info" />
-  </receiver>
+  <application>
+    <receiver
+        android:name="com.dailymaze.capacitor.DailyWidgetProvider"
+        android:exported="true"
+        android:label="每日一盘">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+      </intent-filter>
+      <meta-data
+          android:name="android.appwidget.provider"
+          android:resource="@xml/daily_widget_info" />
+    </receiver>
+  </application>
 </manifest>
