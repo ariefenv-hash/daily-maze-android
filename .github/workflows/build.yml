@@ -59,7 +59,22 @@ jobs:
 
       - name: Assemble debug APK
         working-directory: android
-        run: bash ./gradlew assembleDebug --no-daemon --stacktrace
+        run: |
+          set +e
+          bash ./gradlew assembleDebug --no-daemon --stacktrace 2>&1 | tee /tmp/gradle.log
+          rc=${PIPESTATUS[0]}
+          if [ "$rc" -ne 0 ]; then
+            grep -E 'error:|FAILURE:|What went wrong|Caused by:|Execution failed|Could not|e: |> Task .*FAILED|Unsupported|requires' /tmp/gradle.log \
+              | head -25 | while IFS= read -r line; do echo "::error::${line:0:400}"; done
+          fi
+          exit "$rc"
+
+      - name: Upload Gradle log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gradle-log
+          path: /tmp/gradle.log
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
