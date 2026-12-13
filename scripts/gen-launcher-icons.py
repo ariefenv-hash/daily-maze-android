@@ -18,6 +18,8 @@ BG = (103, 80, 164, 255)        # #6750A4  M3 primary
 FG = (253, 247, 255, 255)       # #FDF7FF  surface
 SS = 4                           # 超采样倍率
 
+LAST_ARROW = None          # --check 用：最近一次生成的箭头三角几何
+
 DENS = {'mdpi': 1, 'hdpi': 1.5, 'xhdpi': 2, 'xxhdpi': 3, 'xxxhdpi': 4}
 LEGACY = 48                      # mdpi 48dp
 ADAPTIVE = 108                   # adaptive foreground 108dp
@@ -43,18 +45,28 @@ def motif(size, pad_ratio=0.0):
     # 内部折线路径上的三个节点（左下 → 中 → 右上），末端箭头
     p1 = (c-k*0.30, c+k*0.24)
     p2 = (c-k*0.02, c-k*0.06)
-    p3 = (c+k*0.30, c-k*0.28)
-    d.line([p1, p2, p3], fill=FG, width=line, joint='curve')
-    for (px, py) in (p1, p2):
+    tip = (c+k*0.30, c-k*0.28)
+    ang = math.atan2(tip[1]-p2[1], tip[0]-p2[0])
+    ux, uy = math.cos(ang), math.sin(ang)
+    nx, ny = -uy, ux
+    L = S*0.115                      # 箭头长度
+    half = S*0.052                   # 底边半宽 ≈ 线宽，保证盖住线帽
+
+    # 折线只画到箭头底盘内部，避免 butt 线帽从三角里戳出方块
+    stem = (tip[0]-L*0.62*ux, tip[1]-L*0.62*uy)
+    d.line([p1, p2, stem], fill=FG, width=line, joint='curve')
+    # 实心等腰三角箭头：尖点干净，不再是两条粗线交汇的平顶
+    base_c = (tip[0]-L*0.95*ux, tip[1]-L*0.95*uy)
+    tri = [tip,
+           (base_c[0]+half*nx, base_c[1]+half*ny),
+           (base_c[0]-half*nx, base_c[1]-half*ny)]
+    d.polygon(tri, fill=FG)
+    global LAST_ARROW
+    LAST_ARROW = dict(tip=tip, tri=tri, ang=ang, half=half, L=L, S=S)
+    for (px, py) in (p1,):
         rad = S*0.055
         d.ellipse((px-rad, py-rad, px+rad, py+rad), fill=FG)
-    # 箭头头部
-    ang = math.atan2(p3[1]-p2[1], p3[0]-p2[0])
-    L = S*0.115
-    for s in (-1, 1):
-        a = ang + math.pi + s*0.52
-        d.line([p3, (p3[0]+L*math.cos(a), p3[1]+L*math.sin(a))], fill=FG, width=line)
-    # 中心「携带的值」圆点
+    # 中心「携带的值」圆点：紫底挖空 + 白描边，与路径形成节点感
     rad = S*0.085
     d.ellipse((c-rad, c-rad, c+rad, c+rad), fill=BG, outline=FG, width=max(2, int(S*0.026)))
     return im.resize((size, size), Image.LANCZOS)
@@ -91,10 +103,45 @@ def main(check=False):
             f = out / fn
             if check:
                 if not f.exists(): raise SystemExit(f'  ✗ 缺失 {f}')
-                if Image.open(f).size != img.size: raise SystemExit(f'  ✗ 尺寸不符 {f}')
+                old = Image.open(f).convert('RGBA')
+                if old.size != img.size: raise SystemExit(f'  ✗ 尺寸不符 {f}')
+                arr = __import__('numpy').array(old)
+                r, g, b, al = arr.T
+                white = (r > 230) & (g > 230) & (b > 230) & (al > 128)
+                ys, xs = __import__('numpy').where(white)
+                if not len(xs): raise SystemExit(f'  ✗ 无前景 {f}')
+                W, H = old.size
+                if xs.min() == 0 or ys.min() == 0 or xs.max() == W-1 or ys.max() == H-1:
+                    raise SystemExit(f'  ✗ 前景贴边（会被遮罩裁切）{f}')
+                if fn == 'ic_launcher_foreground.png':
+                    # adaptive 108dp 前景的中心 72dp (=66.7%) 是保底可见区
+                    lo, hi = W/6, W*5/6
+                    if xs.min() < lo or xs.max() > hi or ys.min() < lo or ys.max() > hi:
+                        raise SystemExit(f'  ✗ 超出 adaptive 安全区 {f}')
+                    # 前景 bbox 必须居中对称，防止图形跑偏后被遮罩切掉一角
+                    if abs((xs.min() + xs.max()) / 2 - (W-1)/2) > max(2, W*0.012):
+                        raise SystemExit(f'  ✗ 前景水平不居中 {f}')
+                    if abs((ys.min() + ys.max()) / 2 - (H-1)/2) > max(2, H*0.012):
+                        raise SystemExit(f'  ✗ 前景垂直不居中 {f}')
             else:
                 img.save(f)
         print(f'  {name}: {ls}px / foreground {fs}px')
+    if check and LAST_ARROW is not None:
+        a = LAST_ARROW
+        ux, uy = math.cos(a['ang']), math.sin(a['ang'])
+        dots = [t[0]*ux + t[1]*uy for t in a['tri']]
+        if max(dots) - dots[0] > 1e-6:
+            raise SystemExit('  ✗ 箭头尖不是沿路径方向的最前点')
+        base = abs(a['tri'][1][0]*(-uy) + a['tri'][1][1]*ux
+                   - (a['tri'][2][0]*(-uy) + a['tri'][2][1]*ux))
+        if abs(base - 2*a['half']) > 1e-6:
+            raise SystemExit('  ✗ 箭头三角底边宽度异常')
+        # 叉积 != 0：三个顶点不共线（真三角，而非两条粗线拼出的 V）
+        (x1,y1),(x2,y2),(x3,y3) = a['tri']
+        cross = (x2-x1)*(y3-y1) - (y2-y1)*(x3-x1)
+        if abs(cross) < a['S']**2 * 1e-5:
+            raise SystemExit('  ✗ 箭头三角退化')
+        print('  ✓ 箭头几何：实心等腰三角 / 尖角朝前 / 底边 %.1fpx' % base)
     print('  ✓ 图标可复跑校验通过 (--check)' if check else '  ✓ 全套图标已生成')
 
 

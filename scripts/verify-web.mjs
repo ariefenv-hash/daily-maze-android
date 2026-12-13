@@ -104,6 +104,11 @@ ok('图标背景用 M3 primary', read('android/app/src/main/res/values/ic_launch
 ok('图标背景有暗色档', existsSync(join(root, 'android/app/src/main/res/values-night/ic_launcher_background.xml')));
 ok('adaptive 指向前景 PNG', read('android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml').includes('@mipmap/ic_launcher_foreground'));
 ok('图标生成脚本存在', existsSync(join(root, 'scripts/gen-launcher-icons.py')));
+const gic = read('scripts/gen-launcher-icons.py');
+ok('箭头为实心三角（防回退到粗线 V 形）', gic.includes('d.polygon(tri, fill=FG)'));
+ok('折线收进箭头底盘', gic.includes('stem = (tip[0]-L*0.62*ux'));
+ok('图标几何自检可跑', gic.includes('LAST_ARROW'));
+ok('CI 校验图标几何', read('.github/workflows/build.yml').includes('gen-launcher-icons.py --check'));
 ok('CI 校验图标入 APK', read('.github/workflows/build.yml').includes('Verify launcher icons'));
 
 console.log(`\n  === ${pass} 项 / 失败 ${fail} ===`);

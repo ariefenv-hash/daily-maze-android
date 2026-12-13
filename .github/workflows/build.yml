@@ -90,6 +90,12 @@ jobs:
           grep -q 'ic_launcher_round' /tmp/apk-list.txt
           AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt | head -1)
           "$AAPT" dump badging "$APK" | grep -q 'application-icon'
+          # 解出 APK 内的 adaptive 前景：尺寸须与源码一致（aapt crunch 不改尺寸），
+          # 防止「源码修好了、APK 里还是旧图」这类漂移
+          FG=$(unzip -Z1 "$APK" | grep 'ic_launcher_foreground' | grep xxxhdpi | head -1)
+          unzip -p "$APK" "$FG" > /tmp/apk-fg.png
+          python3 -m pip install --quiet pillow
+          python3 -c "from PIL import Image; a=Image.open('/tmp/apk-fg.png').size; b=Image.open('android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_foreground.png').size; assert a==b, f'APK {a} != src {b}'; print(f'  APK 内 adaptive 前景尺寸一致：{a[0]}x{a[1]}')"
           echo "图标已入 APK：$(grep -c 'ic_launcher' /tmp/apk-list.txt) 条"
 
       - name: Upload APK artifact

@@ -62,21 +62,27 @@ Web 端 `DailyWidgetWeb` 在 `isAvailable()` 返回 `false`，所以 GitHub Page
 ### 应用图标
 
 `scripts/gen-launcher-icons.py` 生成 5 个密度 × 3 类共 15 张 PNG：
-紫底圆角棋盘 + 折线节点路径 + 末端箭头 + 中心值圆点，配色与 widget 的
+紫底圆角棋盘 + 折线节点路径 + **实心等腰三角箭头** + 中心值圆点，配色与 widget 的
 `values/colors.xml` 同源。`mipmap-anydpi-v26` 的自适应图标指向 `@mipmap/ic_launcher_foreground`
 与 `@color/ic_launcher_background`（明 `#6750A4` / 暗 `#4F378B`）。
 Capacitor 默认那两份无引用的青绿网格矢量与默认前景已清除。
 
-CI 里 `Verify launcher icons reproducible` 用 `--check` 验全套尺寸，
+箭头头部最初用两条粗线拼成 V 形，PIL 粗线的 butt 线帽在尖点交汇出**平顶 + 直角凸块**
+（视觉上像被削平），已改为 `polygon` 实心等腰三角、折线收进三角底盘。`--check` 里加了
+确定性几何断言（尖角朝路径方向、底边宽度 = 2×half、三顶点不共线）与 adaptive 安全区
+（中心 72dp = 66.7%）/ 不贴边 / bbox 居中检查，防止回退到粗线画法。
+
+CI 里 `Verify launcher icons reproducible` 用 `--check` 验全套尺寸与几何，
 `Verify launcher icons packaged in APK` 用 `unzip -l` + `aapt dump badging` 断言
-**图标确实进了 APK**，不是只躺在源码树里。
+**图标确实进了 APK**，并从 APK 解出 adaptive 前景与源码比对尺寸，防止
+「源码修好了、APK 里还是旧图」这类漂移。
 
 ## 构建
 
 ```bash
 npm ci
 npm run build:bridge      # Web → 原生接线脚本
-npm run verify:web        # 84 项静态接线自检
+npm run verify:web        # 88 项静态接线自检
 npx cap sync android      # 复制 www + 生成插件注册
 cd android && ./gradlew assembleDebug
 ```
@@ -86,7 +92,7 @@ cd android && ./gradlew assembleDebug
 ## CI
 
 `.github/workflows/build.yml`：Node 22 + JDK 21 → `npm ci` → build:bridge →
-verify:web（84 项）→ `tsc --noEmit` → `cap sync` → `git diff --exit-code` 卡生成物漂移
+verify:web（88 项）→ `tsc --noEmit` → `cap sync` → `git diff --exit-code` 卡生成物漂移
 → 图标可复跑校验 → 校验资产入包 → `assembleDebug` → **图标入 APK 断言** →
 上传 APK artifact（名 `daily-maze-debug-apk`）→ 官方 Pages 三件套部署 `www/`。
 
