@@ -97,6 +97,8 @@
     $('steps').textContent = steps;
     $('par').textContent = P.par;
     $('btn-undo').disabled = steps === 0;
+    /* 桌面组件桥接钩子：状态变化的唯一汇聚点，无监听者时无副作用 */
+    window.dispatchEvent(new Event('dailymaze:state'));
   }
 
   /* ── 涟漪（实验田 AospRippleSurface 的轻量版） ── */

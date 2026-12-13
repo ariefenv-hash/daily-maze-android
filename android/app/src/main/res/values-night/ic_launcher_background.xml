@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 暗色下沿用 widget values-night 的深一档 primary，避免图标过亮 -->
+<resources>
+    <color name="ic_launcher_background">#4F378B</color>
+</resources>

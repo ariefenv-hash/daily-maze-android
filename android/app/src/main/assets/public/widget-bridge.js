@@ -507,6 +507,9 @@
         async updatePuzzle(_p) {
           return { scheduled: false };
         }
+        async updateProgress(_p) {
+          return { scheduled: false };
+        }
         async isAvailable() {
           return { available: false };
         }
@@ -521,16 +524,37 @@
   });
 
   // src/widget-bridge.ts
-  async function wire() {
-    const bridge = window.DailyMazeBridge;
-    if (!bridge) return;
+  async function safe(fn) {
     try {
-      const { available } = await DailyWidget.isAvailable();
-      if (!available) return;
-      await DailyWidget.updatePuzzle(bridge.getPuzzle());
+      await fn();
     } catch (e) {
       void e;
     }
+  }
+  function pushProgress() {
+    const bridge = window.DailyMazeBridge;
+    if (!bridge) return;
+    safe(() => DailyWidget.updateProgress(bridge.getProgress()));
+  }
+  async function wire() {
+    const bridge = window.DailyMazeBridge;
+    if (!bridge) return;
+    let native = false;
+    try {
+      native = (await DailyWidget.isAvailable()).available;
+    } catch (e) {
+      void e;
+    }
+    if (!native) return;
+    await safe(() => DailyWidget.updatePuzzle(bridge.getPuzzle()));
+    pushProgress();
+    window.addEventListener("dailymaze:state", pushProgress);
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") {
+        safe(() => DailyWidget.updatePuzzle(bridge.getPuzzle()));
+        pushProgress();
+      }
+    });
   }
   if (document.readyState === "complete") wire();
   else window.addEventListener("load", wire);

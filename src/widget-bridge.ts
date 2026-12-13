@@ -7,23 +7,46 @@
  * 会静默返回 scheduled:false，页面行为与纯静态版完全一致。
  */
 import { DailyWidget } from 'capacitor-daily-widget';
-import type { DailyWidgetPuzzle } from 'capacitor-daily-widget';
+import type { DailyWidgetPuzzle, DailyWidgetProgress } from 'capacitor-daily-widget';
 
 declare global {
-  interface Window { DailyMazeBridge?: { getPuzzle(): DailyWidgetPuzzle } }
+  interface Window {
+    DailyMazeBridge?: {
+      getPuzzle(): DailyWidgetPuzzle;
+      getProgress(): DailyWidgetProgress;
+    };
+  }
+}
+
+/* 原生桥不可用时静默降级：不弹 toast、不写 console.error、不影响解谜 */
+async function safe(fn: () => Promise<unknown>) {
+  try { await fn(); } catch (e) { void e; }
+}
+
+function pushProgress() {
+  const bridge = window.DailyMazeBridge;
+  if (!bridge) return;
+  safe(() => DailyWidget.updateProgress(bridge.getProgress()));
 }
 
 async function wire() {
   const bridge = window.DailyMazeBridge;
   if (!bridge) return;                       // 页面还没就绪，不该发生
-  try {
-    const { available } = await DailyWidget.isAvailable();
-    if (!available) return;                  // 没放桌面组件，什么都不做
-    await DailyWidget.updatePuzzle(bridge.getPuzzle());
-  } catch (e) {
-    // 原生桥不可用时不能影响解谜；静默降级，不弹 toast、不写 console.error
-    void e;
-  }
+  let native = false;
+  try { native = (await DailyWidget.isAvailable()).available; } catch (e) { void e; }
+  if (!native) return;                       // 没放桌面组件，什么都不做
+
+  await safe(() => DailyWidget.updatePuzzle(bridge.getPuzzle()));
+  pushProgress();
+
+  // app.js 的 render() 是状态唯一汇聚点；回到前台再补一次，覆盖跨日与后台通关
+  window.addEventListener('dailymaze:state', pushProgress);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      safe(() => DailyWidget.updatePuzzle(bridge.getPuzzle()));
+      pushProgress();
+    }
+  });
 }
 
 if (document.readyState === 'complete') wire();

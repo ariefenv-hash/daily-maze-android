@@ -65,5 +65,46 @@ ok('reduced-motion 收敛', css.includes('prefers-reduced-motion'));
 ok('暗色令牌覆盖', css.includes('@media (prefers-color-scheme: dark)'));
 ok('CI 配置存在', existsSync(join(root, '.github/workflows/build.yml')));
 
+/* 小部件自由调整 + 概况 + 字体穿透 */
+const info = read('capacitor-daily-widget/android/src/main/res/xml/daily_widget_info.xml');
+ok('resizeMode 横向+纵向', info.includes('resizeMode="horizontal|vertical"'));
+ok('minResize 允许缩到 1 格', info.includes('minResizeWidth="40dp"') && info.includes('minResizeHeight="40dp"'));
+ok('maxResize 允许放大', info.includes('maxResizeWidth="500dp"') && info.includes('maxResizeHeight="400dp"'));
+ok('默认建议 2×2 而非 2×1', info.includes('targetCellWidth="2"') && info.includes('targetCellHeight="2"'));
+const lay = read('capacitor-daily-widget/android/src/main/res/layout/daily_widget.xml');
+ok('扩展概况区块存在', ['widget_extra','widget_meta','widget_progress'].every(x => lay.includes('android:id="@+id/'+x+'"')));
+ok('概况默认隐藏', lay.includes('android:visibility="gone"'));
+ok('所有 TextView 走统一 style', (lay.match(/style="@style\/WidgetText"/g) || []).length === 7);
+ok('单行省略防裁字', lay.includes('@style/WidgetText') && read('capacitor-daily-widget/android/src/main/res/values/styles.xml').includes('android:ellipsize">end'));
+const sty = read('capacitor-daily-widget/android/src/main/res/values/styles.xml');
+ok('系统字体穿透 sans', sty.includes('<item name="android:fontFamily">sans</item>'));
+ok('不锁自定义字体', !/<item[^>]*>@font\//.test(sty) && !lay.includes('@font/'));
+ok('字号一律 sp', !lay.includes('android:textSize="\d+dp"'));
+const prov = read('capacitor-daily-widget/android/src/main/java/com/dailymaze/capacitor/DailyWidgetProvider.java');
+ok('onAppWidgetOptionsChanged 重绘', prov.includes('onAppWidgetOptionsChanged'));
+ok('按 options 判三档', prov.includes('OPTION_APPWIDGET_MIN_WIDTH') && prov.includes('OPTION_APPWIDGET_MAX_HEIGHT'));
+ok('动态字号用 sp', prov.includes('COMPLEX_UNIT_SP') && prov.includes('setTextViewTextSize'));
+ok('概况区块按档位显隐', prov.includes('setViewVisibility'));
+ok('Provider 消费进度字段', ['steps','value','streak','won'].every(x => prov.includes('"'+x+'"')));
+const plg = read('capacitor-daily-widget/android/src/main/java/com/dailymaze/capacitor/DailyWidgetPlugin.java');
+ok('Plugin 暴露 updateProgress', plg.includes('public void updateProgress'));
+ok('Plugin 存门数', plg.includes('"gates"'));
+ok('definitions 含 Progress 接口', read('capacitor-daily-widget/src/definitions.ts').includes('DailyWidgetProgress'));
+ok('Web 实现静默 updateProgress', read('capacitor-daily-widget/src/web.ts').includes('updateProgress'));
+ok('bridge 推进度', bridge.includes('updateProgress(bridge.getProgress())'));
+ok('bridge 监听状态事件', bridge.includes("'dailymaze:state'"));
+ok('bridge 回前台补推', bridge.includes("'visibilitychange'"));
+ok('app.js 派发状态事件', app.includes("new Event('dailymaze:state')"));
+
+/* 应用图标（CI 也会把它打进 APK） */
+for (const d of ['mdpi','hdpi','xhdpi','xxhdpi','xxxhdpi'])
+  for (const f of ['ic_launcher.png','ic_launcher_round.png','ic_launcher_foreground.png'])
+    ok('图标 '+d+'/'+f, existsSync(join(root, 'android/app/src/main/res/mipmap-'+d, f)));
+ok('图标背景用 M3 primary', read('android/app/src/main/res/values/ic_launcher_background.xml').includes('#6750A4'));
+ok('图标背景有暗色档', existsSync(join(root, 'android/app/src/main/res/values-night/ic_launcher_background.xml')));
+ok('adaptive 指向前景 PNG', read('android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml').includes('@mipmap/ic_launcher_foreground'));
+ok('图标生成脚本存在', existsSync(join(root, 'scripts/gen-launcher-icons.py')));
+ok('CI 校验图标入 APK', read('.github/workflows/build.yml').includes('Verify launcher icons'));
+
 console.log(`\n  === ${pass} 项 / 失败 ${fail} ===`);
 process.exit(fail ? 1 : 0);

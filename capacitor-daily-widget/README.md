@@ -39,3 +39,15 @@ if (available) await DailyWidget.updatePuzzle(bridge.getPuzzle());
 `app.js` 暴露的 `DailyMazeBridge.getPuzzle()` 是唯一数据源，接线层不新增字段。
 
 Web 端 `DailyWidgetWeb` 静默返回 `scheduled:false`，所以纯静态 Pages 版不需要任何平台分支。
+
+## 本仓库已接线的增强
+
+- **自由调整**：`res/xml/daily_widget_info.xml` 放开 `minResize*` / `maxResize*` 与
+  `resizeMode`，默认建议 2×2；`DailyWidgetProvider.onAppWidgetOptionsChanged()` 按
+  `OPTION_APPWIDGET_*` 分紧凑 / 标准 / 扩展三档，动态改字号（`COMPLEX_UNIT_SP`）与
+  `widget_extra` 概况区块可见性。
+- **概况**：`updateProgress()` 接收 Web 侧 `getProgress()` 的快照，显示盘面尺寸、
+  运算门数、种子、连胜、步数、当前值、通关状态。
+- **字体穿透**：`values/styles.xml` 的 `@style/WidgetText` 只用系统 `sans` + `sp`，
+  跟随厂商主题字体与系统字号。
+- **应用图标**：由仓库根 `scripts/gen-launcher-icons.py` 生成，CI 断言已打进 APK。

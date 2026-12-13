@@ -50,6 +50,11 @@ jobs:
       - name: No drift in generated Capacitor files
         run: git diff --exit-code
 
+      - name: Verify launcher icons reproducible
+        run: |
+          python3 -m pip install --quiet pillow
+          python3 scripts/gen-launcher-icons.py --check
+
       - name: Verify web assets copied into APK
         run: |
           test -f android/app/src/main/assets/public/widget-bridge.js
@@ -75,6 +80,17 @@ jobs:
         with:
           name: gradle-log
           path: /tmp/gradle.log
+
+      - name: Verify launcher icons packaged in APK
+        run: |
+          APK=android/app/build/outputs/apk/debug/app-debug.apk
+          unzip -l "$APK" > /tmp/apk-list.txt
+          test "$(grep -c 'ic_launcher' /tmp/apk-list.txt)" -ge 15
+          grep -q 'ic_launcher_foreground' /tmp/apk-list.txt
+          grep -q 'ic_launcher_round' /tmp/apk-list.txt
+          AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt | head -1)
+          "$AAPT" dump badging "$APK" | grep -q 'application-icon'
+          echo "图标已入 APK：$(grep -c 'ic_launcher' /tmp/apk-list.txt) 条"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4

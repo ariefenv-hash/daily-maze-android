@@ -40,12 +40,43 @@ Web 端 `DailyWidgetWeb` 在 `isAvailable()` 返回 `false`，所以 GitHub Page
 所以桌面只能是「原生重绘的极简版」；`updatePeriodMillis` 只是请求、系统可推迟，
 因此插件额外发一次主动广播。完整说明见 `capacitor-daily-widget/README.md`。
 
+### 自由调整与概况
+
+`daily_widget_info.xml` 把 `resizeMode` 放开为横纵双向，`minResize*` / `maxResize*`
+允许从 **1×1 缩到 5×4**；`targetCell*` 只给 2×2 的默认建议（不再是 2×1 锁死）。
+`onAppWidgetOptionsChanged()` 按 `OPTION_APPWIDGET_*` 的 dp 尺寸分**紧凑 / 标准 / 扩展**
+三档：紧凑只留日期 + `init → target` + 最短步数并缩小字号；标准与扩展显示附加概况
+（盘面尺寸、运算门数、种子、连胜、步数、当前值、通关状态）；扩展再把主数字放大到 30sp。
+所有文本单行省略，避免拉伸过程中裁字。
+
+进度同步：`app.js` 的 `render()` 是状态唯一汇聚点，末尾派发 `dailymaze:state`；
+`widget-bridge.ts` 监听它并调 `updateProgress()`，回到前台再补一次（覆盖跨日与后台通关）。
+
+### 系统字体穿透
+
+`@style/WidgetText` 只引用系统默认 `sans` family，不设 `@font/` 自定义字体、
+不设 `android:typeface` 字面值；字号一律 **sp**，动态字号也用 `COMPLEX_UNIT_SP`。
+厂商主题商店换字体时覆盖的就是系统默认字体族，RemoteViews 的 TextView 随之换字，
+同时跟随系统字体大小设置，与 Web 侧的系统字体回退栈保持同一套视觉语言。
+
+### 应用图标
+
+`scripts/gen-launcher-icons.py` 生成 5 个密度 × 3 类共 15 张 PNG：
+紫底圆角棋盘 + 折线节点路径 + 末端箭头 + 中心值圆点，配色与 widget 的
+`values/colors.xml` 同源。`mipmap-anydpi-v26` 的自适应图标指向 `@mipmap/ic_launcher_foreground`
+与 `@color/ic_launcher_background`（明 `#6750A4` / 暗 `#4F378B`）。
+Capacitor 默认那两份无引用的青绿网格矢量与默认前景已清除。
+
+CI 里 `Verify launcher icons reproducible` 用 `--check` 验全套尺寸，
+`Verify launcher icons packaged in APK` 用 `unzip -l` + `aapt dump badging` 断言
+**图标确实进了 APK**，不是只躺在源码树里。
+
 ## 构建
 
 ```bash
 npm ci
 npm run build:bridge      # Web → 原生接线脚本
-npm run verify:web        # 40 项静态接线自检
+npm run verify:web        # 84 项静态接线自检
 npx cap sync android      # 复制 www + 生成插件注册
 cd android && ./gradlew assembleDebug
 ```
@@ -55,7 +86,8 @@ cd android && ./gradlew assembleDebug
 ## CI
 
 `.github/workflows/build.yml`：Node 22 + JDK 21 → `npm ci` → build:bridge →
-verify:web → `tsc --noEmit` → `cap sync` → 校验资产入包 → `assembleDebug` →
+verify:web（84 项）→ `tsc --noEmit` → `cap sync` → `git diff --exit-code` 卡生成物漂移
+→ 图标可复跑校验 → 校验资产入包 → `assembleDebug` → **图标入 APK 断言** →
 上传 APK artifact（名 `daily-maze-debug-apk`）→ 官方 Pages 三件套部署 `www/`。
 
 生成物由 `cap sync` 复跑后 `git diff --exit-code` 卡住，防止接线漂移。
@@ -64,5 +96,5 @@ verify:web → `tsc --noEmit` → `cap sync` → 校验资产入包 → `assembl
 
 - 桌面组件是极简重绘版，不是 WebView 投影；不产生第二套玩法
 - 未做签名 release 构建（debug APK 可直装，CI artifact 可直接下载）
-- 未在真机 / 模拟器上验证 AppWidget 的添加流程；编译与静态接线由 CI 保证
+- 未在真机 / 模拟器上验证 AppWidget 的添加流程与拉伸手感；编译、尺寸档位逻辑与图标入包由 CI 保证
 - 字体 CDN、Google Fonts 外链：本页零外链，中文用系统字体回退栈
