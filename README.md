@@ -45,7 +45,7 @@ Web 端 `DailyWidgetWeb` 在 `isAvailable()` 返回 `false`，所以 GitHub Page
 ```bash
 npm ci
 npm run build:bridge      # Web → 原生接线脚本
-npm run verify:web        # 39 项静态接线自检
+npm run verify:web        # 40 项静态接线自检
 npx cap sync android      # 复制 www + 生成插件注册
 cd android && ./gradlew assembleDebug
 ```
