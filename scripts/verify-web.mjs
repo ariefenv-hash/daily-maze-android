@@ -108,6 +108,7 @@ const gic = read('scripts/gen-launcher-icons.py');
 ok('箭头为实心三角（防回退到粗线 V 形）', gic.includes('d.polygon(tri, fill=FG)'));
 ok('折线收进箭头底盘', gic.includes('stem = (tip[0]-L*0.62*ux'));
 ok('图标几何自检可跑', gic.includes('LAST_ARROW'));
+ok('图标脚本只依赖 Pillow', !gic.includes('numpy') && gic.includes('ImageChops'));
 ok('CI 校验图标几何', read('.github/workflows/build.yml').includes('gen-launcher-icons.py --check'));
 ok('CI 校验图标入 APK', read('.github/workflows/build.yml').includes('Verify launcher icons'));
 

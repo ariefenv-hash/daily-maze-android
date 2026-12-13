@@ -72,6 +72,7 @@ Capacitor 默认那两份无引用的青绿网格矢量与默认前景已清除�
 确定性几何断言（尖角朝路径方向、底边宽度 = 2×half、三顶点不共线）与 adaptive 安全区
 （中心 72dp = 66.7%）/ 不贴边 / bbox 居中检查，防止回退到粗线画法。
 
+生成与 `--check` 只依赖 **Pillow**（不引入 numpy 等第二依赖，CI 装包最轻）。
 CI 里 `Verify launcher icons reproducible` 用 `--check` 验全套尺寸与几何，
 `Verify launcher icons packaged in APK` 用 `unzip -l` + `aapt dump badging` 断言
 **图标确实进了 APK**，并从 APK 解出 adaptive 前景与源码比对尺寸，防止
@@ -82,7 +83,7 @@ CI 里 `Verify launcher icons reproducible` 用 `--check` 验全套尺寸与几�
 ```bash
 npm ci
 npm run build:bridge      # Web → 原生接线脚本
-npm run verify:web        # 88 项静态接线自检
+npm run verify:web        # 89 项静态接线自检
 npx cap sync android      # 复制 www + 生成插件注册
 cd android && ./gradlew assembleDebug
 ```
@@ -92,7 +93,7 @@ cd android && ./gradlew assembleDebug
 ## CI
 
 `.github/workflows/build.yml`：Node 22 + JDK 21 → `npm ci` → build:bridge →
-verify:web（88 项）→ `tsc --noEmit` → `cap sync` → `git diff --exit-code` 卡生成物漂移
+verify:web（89 项）→ `tsc --noEmit` → `cap sync` → `git diff --exit-code` 卡生成物漂移
 → 图标可复跑校验 → 校验资产入包 → `assembleDebug` → **图标入 APK 断言** →
 上传 APK artifact（名 `daily-maze-debug-apk`）→ 官方 Pages 三件套部署 `www/`。
 

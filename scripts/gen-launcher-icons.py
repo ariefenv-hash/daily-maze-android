@@ -9,7 +9,7 @@ M3 primary #6750A4 背景 / #FDF7FF 前景，与 widget 的 values/colors.xml �
   mipmap-{mdpi..xxxhdpi}/ic_launcher_foreground.png  adaptive 前景（108dp 基准）
 """
 from pathlib import Path
-from PIL import Image, ImageDraw
+from PIL import Image, ImageChops, ImageDraw
 import math
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -105,23 +105,25 @@ def main(check=False):
                 if not f.exists(): raise SystemExit(f'  ✗ 缺失 {f}')
                 old = Image.open(f).convert('RGBA')
                 if old.size != img.size: raise SystemExit(f'  ✗ 尺寸不符 {f}')
-                arr = __import__('numpy').array(old)
-                r, g, b, al = arr.T
-                white = (r > 230) & (g > 230) & (b > 230) & (al > 128)
-                ys, xs = __import__('numpy').where(white)
-                if not len(xs): raise SystemExit(f'  ✗ 无前景 {f}')
-                W, H = old.size
-                if xs.min() == 0 or ys.min() == 0 or xs.max() == W-1 or ys.max() == H-1:
+                # 纯 PIL 组合通道阈值成前景掩码（CI 只装 pillow，不用 numpy）
+                r, g, b, al = old.split()
+                def over(ch, th): return ch.point(lambda v: 255 if v > th else 0)
+                white = ImageChops.multiply(ImageChops.multiply(
+                    over(r, 230), over(g, 230)), ImageChops.multiply(over(b, 230), over(al, 128)))
+                bb = white.getbbox()
+                if bb is None: raise SystemExit(f'  ✗ 无前景 {f}')
+                l, t, rr, bo = bb; W, H = old.size
+                if l == 0 or t == 0 or rr == W or bo == H:
                     raise SystemExit(f'  ✗ 前景贴边（会被遮罩裁切）{f}')
                 if fn == 'ic_launcher_foreground.png':
                     # adaptive 108dp 前景的中心 72dp (=66.7%) 是保底可见区
-                    lo, hi = W/6, W*5/6
-                    if xs.min() < lo or xs.max() > hi or ys.min() < lo or ys.max() > hi:
+                    lo, lim = W/6, W*5/6
+                    if l < lo or rr > lim or t < lo or bo > lim:
                         raise SystemExit(f'  ✗ 超出 adaptive 安全区 {f}')
                     # 前景 bbox 必须居中对称，防止图形跑偏后被遮罩切掉一角
-                    if abs((xs.min() + xs.max()) / 2 - (W-1)/2) > max(2, W*0.012):
+                    if abs((l + rr) / 2 - W/2) > max(2, W*0.012):
                         raise SystemExit(f'  ✗ 前景水平不居中 {f}')
-                    if abs((ys.min() + ys.max()) / 2 - (H-1)/2) > max(2, H*0.012):
+                    if abs((t + bo) / 2 - H/2) > max(2, H*0.012):
                         raise SystemExit(f'  ✗ 前景垂直不居中 {f}')
             else:
                 img.save(f)
