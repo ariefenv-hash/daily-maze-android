@@ -1,0 +1,41 @@
+# capacitor-daily-widget
+
+第 3 步的**最小可行骨架**：给「每日一盘」加一个 2×1 的 Android 桌面组件。
+
+与 `hybrid-app-plugin` 现有 4 个插件同构（`definitions.ts` / `index.ts` / `web.ts`
++ `android/` + `@CapacitorPlugin`），可直接作为第 5 个插件并进那个仓库。
+
+## 分工
+
+| 层 | 做什么 |
+|---|---|
+| Web（`DailyMazeBridge.getPuzzle()`） | 已有的确定性每日盘面，零改动 |
+| `DailyWidgetPlugin`（Java） | 只把 `date/init/target/par` 写进 SharedPreferences 并广播刷新 |
+| `DailyWidgetProvider`（Java） | RemoteViews 渲染 4 个数字，点击打开宿主 WebView |
+| `capacitor-material-you`（已有插件） | 可选：给 widget 上系统动态色，把视觉规范延伸到桌面 |
+
+## 硬边界（如实）
+
+- **RemoteViews 不能跑 WebView / JS / CSS**，也不支持任意自定义 View。桌面组件只能是「原生重绘的极简版」，
+  24 个运算门不上桌面。想画完整盘面必须走 Glance/Compose 或系统 `RemoteViews` 的有限控件集，
+  那已经不是「小组件」而是第二套 UI 实现，与本轮「简洁」的目标相悖。
+- `updatePeriodMillis=86400000` 只是**请求**，系统可推迟；所以插件里额外发了一次主动广播。
+- 桌面组件**不产生新玩法**：点开就回到同一张盘，仍是每日一题、一个动词。
+- 编译由仓库根的 GitHub Actions（`assembleDebug`）验证；本地开发时 `npm run build:apk` 复跑。
+- `capacitor.plugins.json` 由 `cap sync` 生成，Capacitor 7 的 `PluginManager` 自动注册，
+  **不需要**在 `MainActivity` 手写 `registerPlugin`。
+
+## Web 侧接线（已落地）
+
+`src/widget-bridge.ts` 用 esbuild 打成 `www/widget-bridge.js`，`index.html` 在 `app.js` 之后加载：
+
+```ts
+import { DailyWidget } from 'capacitor-daily-widget';
+const bridge = window.DailyMazeBridge;
+const { available } = await DailyWidget.isAvailable();
+if (available) await DailyWidget.updatePuzzle(bridge.getPuzzle());
+```
+
+`app.js` 暴露的 `DailyMazeBridge.getPuzzle()` 是唯一数据源，接线层不新增字段。
+
+Web 端 `DailyWidgetWeb` 静默返回 `scheduled:false`，所以纯静态 Pages 版不需要任何平台分支。

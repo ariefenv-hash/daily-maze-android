@@ -1,0 +1,14 @@
+{
+	"appId": "com.dailymaze.app",
+	"appName": "每日一盘",
+	"webDir": "www",
+	"loggingBehavior": "none",
+	"android": {
+		"allowMixedContent": false
+	},
+	"plugins": {
+		"CapacitorHttp": {
+			"enabled": false
+		}
+	}
+}

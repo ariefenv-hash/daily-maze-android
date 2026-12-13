@@ -1,0 +1,75 @@
+name: Build APK & Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build Web → native bridge
+        run: npm run build:bridge
+
+      - name: Static wiring audit
+        run: npm run verify:web
+
+      - name: TypeScript check
+        run: npx tsc --noEmit
+
+      - name: Sync Capacitor (copies www + generates plugin registration)
+        run: npx cap sync android
+
+      - name: No drift in generated Capacitor files
+        run: git diff --exit-code
+
+      - name: Verify web assets copied into APK
+        run: |
+          test -f android/app/src/main/assets/public/widget-bridge.js
+          test -f android/app/src/main/assets/public/index.html
+          test -f android/app/src/main/assets/capacitor.plugins.json
+          grep -q 'DailyWidgetPlugin' android/app/src/main/assets/capacitor.plugins.json
+
+      - name: Assemble debug APK
+        working-directory: android
+        run: ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: daily-maze-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: www
+      - uses: actions/deploy-pages@v4

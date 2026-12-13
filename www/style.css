@@ -1,0 +1,258 @@
+/* ==========================================================================
+ * 每日一盘 · 统一视觉规范（对齐 md3e-try 实验田组件）
+ *
+ * 本文件是「视觉规范」而非「组件移植」：把实验田里 AospRippleSurface、
+ * MaterialButton、M3LoadingIndicator、md-sys-color 令牌、spring 手感、
+ * 折角 snackbar 的取值抽成一套纯 CSS 令牌，让零依赖静态页与实验田同语言。
+ * 逐项来源与取舍见 VISUAL-SPEC.md。
+ * ========================================================================== */
+
+:root {
+  color-scheme: light dark;
+
+  /* ── M3 系统色（实验田 dist/assets/index-*.css 的 --md-sys-color-*） ── */
+  --md-sys-color-primary: #6750A4;
+  --md-sys-color-on-primary: #FFFFFF;
+  --md-sys-color-primary-container: #EADDFF;
+  --md-sys-color-secondary-container: #E8DEF8;
+  --md-sys-color-on-secondary-container: #1D192B;
+  --md-sys-color-surface: #FDF7FF;
+  --md-sys-color-on-surface: #1D1B20;
+  --md-sys-color-outline: #79747E;
+  --md-sys-color-outline-variant: #CAC4D0;
+  --md-sys-color-on-surface-variant: #49454F;
+
+  /* ── 状态层（实验田 AospRippleSurface / frostwaste AOSP 取值） ── */
+  --state-hover: 0.08;
+  --state-focus: 0.12;
+  --state-pressed: 0.12;
+
+  /* ── 形状：M3E 大圆角 + 实验田 Morph 的圆润度 ── */
+  --shape-sm: 12px;
+  --shape-md: 20px;
+  --shape-lg: 28px;
+  --shape-full: 999px;
+
+  /* ── 弹簧手感（实验田 springPresets: k=200 ζ=0.6 → 近似 emphasized） ── */
+  --motion-spring: cubic-bezier(0.34, 1.35, 0.64, 1);
+  --motion-emphasized: cubic-bezier(0.2, 0, 0, 1);
+  --dur-short: 180ms;
+  --dur-medium: 320ms;
+  --dur-long: 500ms;
+
+  /* ── 运算门语义色（沿用 V5.2 的莫兰迪绿加 / 橙减，收敛到 M3 容器色） ── */
+  --gate-add: #E8F3EC;   --gate-add-on: #1B5E3A;
+  --gate-sub: #FDEDE3;   --gate-sub-on: #8A3B12;
+  --gate-mul: #EADDFF;   --gate-mul-on: #4A148C;
+  --gate-div: #E3F0FB;   --gate-div-on: #0B4F8A;
+  --gate-add-dark: #23392C;  --gate-add-on-dark: #B7E8C8;
+  --gate-sub-dark: #3E271C;  --gate-sub-on-dark: #FFC9A8;
+  --gate-mul-dark: #332247;  --gate-mul-on-dark: #E0C8FF;
+  --gate-div-dark: #1D3145;  --gate-div-on-dark: #B8DCFF;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --md-sys-color-primary: #D0BCFF;
+    --md-sys-color-on-primary: #381E72;
+    --md-sys-color-primary-container: #4F378B;
+    --md-sys-color-secondary-container: #4A4458;
+    --md-sys-color-on-secondary-container: #E8DEF8;
+    --md-sys-color-surface: #141218;
+    --md-sys-color-on-surface: #E6E0E9;
+    --md-sys-color-outline: #938F99;
+    --md-sys-color-outline-variant: #49454F;
+    --md-sys-color-on-surface-variant: #CAC4D0;
+    --gate-add: var(--gate-add-dark); --gate-add-on: var(--gate-add-on-dark);
+    --gate-sub: var(--gate-sub-dark); --gate-sub-on: var(--gate-sub-on-dark);
+    --gate-mul: var(--gate-mul-dark); --gate-mul-on: var(--gate-mul-on-dark);
+    --gate-div: var(--gate-div-dark); --gate-div-on: var(--gate-div-on-dark);
+  }
+}
+
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  background: var(--md-sys-color-surface);
+  color: var(--md-sys-color-on-surface);
+  font-family: "Google Sans Flex", "Roboto Flex", system-ui, -apple-system,
+               "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-synthesis-weight: none;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+}
+
+/* 实验田 AmbientBackdrop 的极淡环境光，静态化，无 WebGL */
+body::before {
+  content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0;
+  background:
+    radial-gradient(60% 40% at 12% 4%, color-mix(in srgb, var(--md-sys-color-primary-container) 55%, transparent), transparent 70%),
+    radial-gradient(55% 38% at 92% 96%, color-mix(in srgb, var(--md-sys-color-secondary-container) 45%, transparent), transparent 70%);
+}
+
+/* ── 单屏契约：所有信息一屏可见，不滚动 ── */
+.app {
+  position: relative; z-index: 1;
+  height: 100%; max-width: 480px; margin: 0 auto;
+  display: flex; flex-direction: column;
+  padding: max(18px, env(safe-area-inset-top)) 20px max(18px, env(safe-area-inset-bottom));
+  gap: 14px;
+}
+
+/* 顶栏：只有日期与连胜，没有标题、没有模式选择 */
+.topbar { display: flex; align-items: center; justify-content: space-between; min-height: 30px; }
+.day { font-size: 13px; letter-spacing: .06em; color: var(--md-sys-color-on-surface-variant); }
+.streak { font-size: 12.5px; font-weight: 600; color: var(--md-sys-color-primary); display: flex; gap: 5px; align-items: center; }
+.streak .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+
+/* ── 棋盘卡：M3E large shape + 状态层描边 ── */
+.board-wrap {
+  flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center;
+}
+.board {
+  position: relative;
+  width: min(100%, 420px); aspect-ratio: 1;
+  background: color-mix(in srgb, var(--md-sys-color-surface) 92%, var(--md-sys-color-primary-container));
+  border: 1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 70%, transparent);
+  border-radius: var(--shape-lg);
+  padding: 18px;
+  box-shadow: 0 2px 6px rgba(0,0,0,.04), 0 12px 32px rgba(0,0,0,.06);
+}
+.board-inner { position: relative; width: 100%; height: 100%; }
+
+/* 连边（虚线，沿用 V5.2） */
+.edge {
+  position: absolute; background: var(--md-sys-color-outline-variant);
+  opacity: .55; border-radius: 2px; pointer-events: none;
+}
+.edge.h { height: 2px; }
+.edge.v { width: 2px; }
+
+/* 运算门：胶囊，颜色即语义，点一下有响应（无文字自教学） */
+.gate {
+  position: absolute; transform: translate(-50%, -50%);
+  min-width: 34px; height: 26px; padding: 0 7px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: var(--shape-full);
+  font-size: 12px; font-weight: 700; letter-spacing: -.01em;
+  font-variant-numeric: tabular-nums;
+  border: 1px solid transparent;
+  transition: transform var(--dur-short) var(--motion-spring), box-shadow var(--dur-short);
+  cursor: pointer; z-index: 2;
+}
+.gate[data-kind="+"] { background: var(--gate-add); color: var(--gate-add-on); }
+.gate[data-kind="-"] { background: var(--gate-sub); color: var(--gate-sub-on); }
+.gate[data-kind="×"] { background: var(--gate-mul); color: var(--gate-mul-on); }
+.gate[data-kind="÷"] { background: var(--gate-div); color: var(--gate-div-on); }
+.gate:active { transform: translate(-50%,-50%) scale(.88); }
+.gate.used { box-shadow: 0 0 0 2px color-mix(in srgb, var(--md-sys-color-primary) 40%, transparent); }
+
+/* 节点：圆角方块，M3E 形状语言 */
+.node {
+  position: absolute; transform: translate(-50%, -50%);
+  width: 38px; height: 38px; border-radius: var(--shape-sm);
+  display: grid; place-items: center;
+  background: color-mix(in srgb, var(--md-sys-color-surface) 88%, var(--md-sys-color-outline-variant));
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: 13px; font-variant-numeric: tabular-nums; font-weight: 600;
+  border: 1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 55%, transparent);
+  z-index: 3; transition: all var(--dur-medium) var(--motion-emphasized);
+}
+.node.visited { background: color-mix(in srgb, var(--md-sys-color-secondary-container) 75%, transparent); color: var(--md-sys-color-on-secondary-container); }
+.node.goal {
+  background: transparent; border: 2px dashed var(--md-sys-color-outline);
+  color: var(--md-sys-color-on-surface); font-weight: 800; font-size: 15px;
+}
+.node.goal.reached { border-style: solid; border-color: var(--md-sys-color-primary); }
+
+/* 携带的值：主视觉，弹簧落位 */
+.token {
+  position: absolute; z-index: 6; width: 46px; height: 46px;
+  border-radius: var(--shape-md);
+  background: var(--md-sys-color-primary); color: var(--md-sys-color-on-primary);
+  display: grid; place-items: center;
+  font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums;
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--md-sys-color-primary) 35%, transparent);
+  transform: translate(-50%, -50%);
+  transition: left var(--dur-long) var(--motion-spring), top var(--dur-long) var(--motion-spring),
+              background var(--dur-medium);
+  pointer-events: none;
+}
+.token.win { background: #2E7D5B; color: #fff; }
+
+/* ── 涟漪（实验田 AospRippleSurface 的 CSS 版） ── */
+.ripple-host { position: relative; overflow: hidden; }
+.ripple-wave {
+  position: absolute; border-radius: 50%; pointer-events: none;
+  background: color-mix(in srgb, var(--md-sys-color-primary) calc(var(--state-pressed) * 100%), transparent);
+  transform: translate(-50%, -50%) scale(0);
+  animation: ripple-expand var(--dur-long) var(--motion-emphasized) forwards;
+}
+@keyframes ripple-expand { to { transform: translate(-50%,-50%) scale(1); opacity: 0; } }
+
+/* ── 底栏：步数 / par 与两个 text button，没有 D-pad ── */
+.footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 48px; }
+.counter { font-size: 13px; color: var(--md-sys-color-on-surface-variant); font-variant-numeric: tabular-nums; }
+.counter b { color: var(--md-sys-color-on-surface); font-weight: 800; font-size: 16px; }
+.counter .par { opacity: .7; }
+.actions { display: flex; gap: 6px; }
+
+/* MaterialButton · text / filled tonal 两种，M3E full 圆角 */
+.btn {
+  position: relative; overflow: hidden;
+  border: 0; background: transparent; color: var(--md-sys-color-primary);
+  font-family: inherit; font-size: 13px; font-weight: 700;
+  padding: 10px 16px; border-radius: var(--shape-full);
+  cursor: pointer; transition: background var(--dur-short);
+}
+.btn:hover { background: color-mix(in srgb, var(--md-sys-color-primary) calc(var(--state-hover)*100%), transparent); }
+.btn:active { background: color-mix(in srgb, var(--md-sys-color-primary) calc(var(--state-pressed)*100%), transparent); }
+.btn.tonal { background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
+.btn:disabled { opacity: .38; cursor: default; }
+.btn:focus { outline: none; }
+.btn:focus-visible { outline: 2px solid var(--md-sys-color-primary); outline-offset: 2px;
+  background: color-mix(in srgb, var(--md-sys-color-primary) calc(var(--state-focus)*100%), transparent); }
+
+/* ── 折角 snackbar：MD2 shape theming 的品牌化用法（见 R53 考证） ──
+   右上角 12px 直切 + 6px 圆角，inverse-surface，左侧轨道刻度 */
+.toast {
+  position: fixed; left: 50%; bottom: max(96px, calc(env(safe-area-inset-bottom) + 88px));
+  transform: translate(-50%, 16px); z-index: 20;
+  min-width: 240px; max-width: calc(100vw - 40px);
+  padding: 13px 18px 13px 24px;
+  background: #322F35; color: #F5EFF7;
+  border-radius: 6px;
+  clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 0 100%);
+  font-size: 13px; font-weight: 600; line-height: 1.5;
+  opacity: 0; pointer-events: none;
+  transition: opacity var(--dur-medium), transform var(--dur-medium) var(--motion-spring);
+}
+.toast::before {
+  content: ""; position: absolute; left: 10px; top: 12px; bottom: 12px; width: 3px;
+  background: repeating-linear-gradient(to bottom, currentColor 0 3px, transparent 3px 7px);
+  opacity: .45;
+}
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+.toast .stars { color: #FFD8A8; letter-spacing: .12em; margin-left: 8px; }
+
+/* 通关覆盖层：只做一次轻确认，不加新页面 */
+.win-veil {
+  position: fixed; inset: 0; z-index: 15; pointer-events: none;
+  background: radial-gradient(circle at 50% 45%, color-mix(in srgb, var(--md-sys-color-primary) 10%, transparent), transparent 60%);
+  opacity: 0; transition: opacity var(--dur-long);
+}
+.win-veil.show { opacity: 1; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}
+
+/* 窄屏 / 横屏：单屏契约仍成立 */
+@media (max-height: 620px) {
+  .app { gap: 8px; padding-top: 10px; padding-bottom: 10px; }
+  .board { padding: 12px; }
+  .day, .counter, .btn { font-size: 12px; }
+}

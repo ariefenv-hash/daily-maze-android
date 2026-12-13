@@ -1,0 +1,6 @@
+[
+	{
+		"pkg": "capacitor-daily-widget",
+		"classpath": "com.dailymaze.capacitor.DailyWidgetPlugin"
+	}
+]

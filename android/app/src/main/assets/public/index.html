@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#FDF7FF">
+<meta name="description" content="每日一盘 · 运算门迷宫，一天一题，动动脑子">
+<title>每日一盘</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app">
+  <div class="topbar">
+    <span class="day" id="day"></span>
+    <span class="streak" id="streak"><span class="dot"></span><span id="streak-text"></span></span>
+  </div>
+
+  <div class="board-wrap">
+    <div class="board ripple-host" id="board">
+      <div class="board-inner" id="board-inner"></div>
+    </div>
+  </div>
+
+  <div class="footer">
+    <div class="counter"><b id="steps">0</b> <span class="par">/ <span id="par">—</span> 步</span></div>
+    <div class="actions">
+      <button class="btn" id="btn-hint">提示</button>
+      <button class="btn" id="btn-undo">撤销</button>
+      <button class="btn tonal" id="btn-reset">重开</button>
+    </div>
+  </div>
+</div>
+
+<div class="win-veil" id="win-veil"></div>
+<div class="toast" id="toast"></div>
+
+<script src="maze.js"></script>
+<script src="app.js"></script>
+<script src="widget-bridge.js"></script>
+</body>
+</html>
