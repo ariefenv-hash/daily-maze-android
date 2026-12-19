@@ -15,8 +15,15 @@
         <item name="android:background">@null</item>
     </style>
 
-
+    <!-- 启动画面：不再引用 Capacitor 模板的 drawable/splash.png（蓝色 X 占位图）。
+         Android 12+ (API 31) 由系统 SplashScreen 读 launch theme 的 windowSplashScreen*
+         属性，取单色层 alpha 掩膜着色 → 与「主题图标」同源、跟随设备动态色。
+         API < 31 由 core-splashscreen 兼容层读同名属性；android:background 只作
+         windowBackground 纯色兜底，Activity 起来后由 WebView 全屏覆盖。
+         不设 postSplashScreenTheme：Capacitor BridgeActivity 不调 installSplashScreen()。 -->
     <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
-        <item name="android:background">@drawable/splash</item>
+        <item name="windowSplashScreenBackground">@color/ic_launcher_background</item>
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_monochrome</item>
+        <item name="android:background">@color/ic_launcher_background</item>
     </style>
 </resources>

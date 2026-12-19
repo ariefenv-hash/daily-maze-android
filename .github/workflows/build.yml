@@ -62,6 +62,12 @@ jobs:
           test -f android/app/src/main/assets/capacitor.plugins.json
           grep -q 'DailyWidgetPlugin' android/app/src/main/assets/capacitor.plugins.json
 
+      - name: Verify version bump (breaks OEM installer icon cache)
+        run: |
+          grep -q 'versionCode 2' android/app/build.gradle
+          grep -q 'versionName "1.0.1"' android/app/build.gradle
+          echo "  版本已递增：1.0.1 (versionCode 2)"
+
       - name: Assemble debug APK
         working-directory: android
         run: |
@@ -89,6 +95,8 @@ jobs:
           grep -q 'ic_launcher_foreground' /tmp/apk-list.txt
           grep -q 'ic_launcher_round' /tmp/apk-list.txt
           grep -q 'ic_launcher_monochrome' /tmp/apk-list.txt
+          # Capacitor 模板的蓝色 X 启动占位图必须彻底不进 APK
+          ! grep -q 'res/drawable.*splash\.png' /tmp/apk-list.txt
           AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt | head -1)
           "$AAPT" dump badging "$APK" | grep -q 'application-icon'
           # 解出 APK 内的 adaptive 前景：尺寸须与源码一致（aapt crunch 不改尺寸），
@@ -110,6 +118,9 @@ jobs:
           MO=$(unzip -Z1 "$APK" | grep 'ic_launcher_monochrome' | grep xxxhdpi | head -1)
           unzip -p "$APK" "$MO" > /tmp/apk-mono.png
           python3 -c "from PIL import Image; a=Image.open('/tmp/apk-mono.png').size; b=Image.open('android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_monochrome.png').size; assert a==b, f'APK {a} != src {b}'; print(f'  APK 内 monochrome 尺寸一致：{a[0]}x{a[1]}')"
+          # styles.xml 编译时进 resources.arsc，属性名不进 string pool，无法在 APK 侧
+          # 可靠 grep；其「指向单色层」由 verify:web 的源码断言保证，APK 侧只验零残留。
+          echo "  启动画面：APK 内零 Capacitor splash 残留（源码指向由 verify:web 验）"
           echo "图标已入 APK：$(grep -c 'ic_launcher' /tmp/apk-list.txt) 条"
 
       - name: Upload APK artifact

@@ -2,7 +2,7 @@
  * 零依赖静态自检：接线完整性 + 视觉规范 + 单页资产
  * CI 里 `npm run verify:web` 跑，本地 `node scripts/verify-web.mjs` 亦可。
  */
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 const root = new URL('..', import.meta.url).pathname;
 const read = p => readFileSync(join(root, p), 'utf8');
@@ -123,6 +123,19 @@ ok('单色层由同一几何常量生成', gic.includes('def motif(size, monochr
 ok('单色层强校验存在', gic.includes('def check_monochrome()') && gic.includes('check_monochrome()'));
 ok('CI 校验 monochrome 入 APK', read('.github/workflows/build.yml').includes("grep -q 'ic_launcher_monochrome'"));
 ok('CI 校验 adaptive-icon 声明 monochrome', read('.github/workflows/build.yml').includes("b'monochrome' in d.replace"));
+// 启动画面（Capacitor 默认蓝色 X 占位图残留 → 安装界面/打开遮罩）
+const styles = read('android/app/src/main/res/values/styles.xml');
+ok('launch theme 不再引用 Capacitor splash.png', !styles.includes('@drawable/splash'));
+ok('启动画面取单色层（跟随动态色）',
+   styles.includes('windowSplashScreenAnimatedIcon') &&
+   styles.includes('@mipmap/ic_launcher_monochrome'));
+ok('启动背景与图标同源', styles.includes('windowSplashScreenBackground') && styles.includes('@color/ic_launcher_background'));
+ok('Capacitor 默认 splash.png 全清',
+   !existsSync(join(root, 'android/app/src/main/res/drawable/splash.png')) &&
+   readdirSync(join(root, 'android/app/src/main/res')).filter(d => d.startsWith('drawable')).length === 0);
+ok('versionCode/versionName 已递增（破厂商安装器图标缓存）',
+   /versionCode\s+([2-9]|\d{2,})/.test(read('android/app/build.gradle')) &&
+   read('android/app/build.gradle').includes('versionName "1.0.1"'));
 
 console.log(`\n  === ${pass} 项 / 失败 ${fail} ===`);
 process.exit(fail ? 1 : 0);

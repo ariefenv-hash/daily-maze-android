@@ -99,6 +99,38 @@ Capacitor 默认那两份无引用的青绿网格矢量与默认前景已清除�
 语义差异区后主体 alpha 掩膜逐像素一致 / 非透明像素无色相 / 「5」真挖空 /
 刻度层次在。CI 另从 APK 解出二进制 XML 验 `monochrome` 声明，并比对单色层尺寸。
 
+### 启动画面与「安装界面仍是旧图标」的排查
+
+现象：APK 文件图标、桌面图标都是新版，但**系统安装确认页**与**打开应用时的圆形图标遮罩**
+仍是 Capacitor 默认的蓝色 X 占位图。
+
+**代码层真因（已修）**：`android/app/src/main/res/` 下曾有 **11 张 `splash.png`**
+（横竖屏 × 5 密度 + 1 张 drawable/），是 Capacitor 模板自带的启动图；
+`values/styles.xml` 的 `AppTheme.NoActionBarLaunch` 把 `android:background` 指向它，
+`MainActivity` 又专门用了这个 theme。之前只清了默认青绿网格矢量与前景，
+**漏了这 11 张 PNG**。Android 12+ 的系统 SplashScreen 会从 launch theme 的
+windowBackground 提取图案放进圆形遮罩——这就是「打开时的图标遮罩」。
+本轮已全部删除，并把 launch theme 改成 `core-splashscreen 1.0.1` 的标准属性：
+
+```xml
+<item name="windowSplashScreenBackground">@color/ic_launcher_background</item>
+<item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_monochrome</item>
+<item name="android:background">@color/ic_launcher_background</item>
+```
+
+遮罩现在取刚做的**单色层 alpha 掩膜**，跟随设备动态色，与主题图标同源；
+`android:background` 只作 API<31 的纯色兜底。不设 `postSplashScreenTheme`：
+Capacitor `BridgeActivity` 不调用 `installSplashScreen()`。
+
+**厂商侧推断（非本仓可控）**：`versionCode` 原为 1、`versionName` 原为 `"1.0"`，
+从首版至今未变；同包名 + 同版本号反复覆盖安装时，MIUI 安装器
+（`com.miui.packageinstaller`）按包名缓存应用图标，可能直接复用旧图标；
+也不排除其预览取的是 launch theme 的 windowBackground。这一条**没有厂商源码可证**，
+属按行业惯例推断。本轮把版本递增到 **`versionCode 2` / `versionName "1.0.1"`**
+破缓存；若清了缓存仍显示旧图，需要清安装器数据或重启一次。
+
+**排除项**：不是 mipmap 图标没换——20 张 PNG 全量重生成过，APK 文件与桌面都显示新版。
+
 **生效条件（如实）**：设备 Android 13+、用户在系统设置里开启主题图标、且
 启动器支持该特性；三者缺一即回落到固定色版本。厂商实现差异不属本仓可控范围。
 效果模拟见 `docs/icon-proposals/图标_主题色模拟.png`（6 组动态色 + 固定色对照）。
@@ -111,7 +143,7 @@ Capacitor 默认那两份无引用的青绿网格矢量与默认前景已清除�
 ```bash
 npm ci
 npm run build:bridge      # Web → 原生接线脚本
-npm run verify:web        # 101 项静态接线自检
+npm run verify:web        # 106 项静态接线自检
 npx cap sync android      # 复制 www + 生成插件注册
 cd android && ./gradlew assembleDebug
 ```
@@ -121,7 +153,7 @@ cd android && ./gradlew assembleDebug
 ## CI
 
 `.github/workflows/build.yml`：Node 22 + JDK 21 → `npm ci` → build:bridge →
-verify:web（101 项）→ `tsc --noEmit` → `cap sync` → `git diff --exit-code` 卡生成物漂移
+verify:web（106 项）→ `tsc --noEmit` → `cap sync` → `git diff --exit-code` 卡生成物漂移
 → 图标可复跑校验 → 校验资产入包 → `assembleDebug` → **图标入 APK 断言** →
 上传 APK artifact（名 `daily-maze-debug-apk`）→ 官方 Pages 三件套部署 `www/`。
 
