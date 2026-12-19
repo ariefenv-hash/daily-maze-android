@@ -105,9 +105,11 @@ ok('图标背景有暗色档', existsSync(join(root, 'android/app/src/main/res/v
 ok('adaptive 指向前景 PNG', read('android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml').includes('@mipmap/ic_launcher_foreground'));
 ok('图标生成脚本存在', existsSync(join(root, 'scripts/gen-launcher-icons.py')));
 const gic = read('scripts/gen-launcher-icons.py');
-ok('箭头为实心三角（防回退到粗线 V 形）', gic.includes('d.polygon(tri, fill=FG)'));
-ok('折线收进箭头底盘', gic.includes('stem = (tip[0]-L*0.62*ux'));
-ok('图标几何自检可跑', gic.includes('LAST_ARROW'));
+ok('图标采用方案 D 最短解轨迹', gic.includes('SCHEME = dict(') && gic.includes('最短解轨迹'));
+ok('D：4 段阶梯而非斜线/箭头', gic.includes('轨迹出现斜线') && !gic.includes('d.polygon(tri'));
+ok('D：起点值 token + 虚线终点环', gic.includes("token_text") && gic.includes("'goal'") && gic.includes('d.arc('));
+ok('D：par 步数刻度', gic.includes("'par'") && gic.includes("par_r"));
+ok('图标几何自检可跑', gic.includes('def check_scheme()') && gic.includes('check_scheme()'));
 ok('图标脚本只依赖 Pillow', !/__import__\('numpy'\)|import numpy/.test(gic) && gic.includes('ImageChops'));
 ok('CI 校验图标几何', read('.github/workflows/build.yml').includes('gen-launcher-icons.py --check'));
 ok('CI 校验图标入 APK', read('.github/workflows/build.yml').includes('Verify launcher icons'));

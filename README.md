@@ -61,29 +61,35 @@ Web 端 `DailyWidgetWeb` 在 `isAvailable()` 返回 `false`，所以 GitHub Page
 
 ### 应用图标
 
-`scripts/gen-launcher-icons.py` 生成 5 个密度 × 3 类共 15 张 PNG：
-紫底圆角棋盘 + 折线节点路径 + **实心等腰三角箭头** + 中心值圆点，配色与 widget 的
-`values/colors.xml` 同源。`mipmap-anydpi-v26` 的自适应图标指向 `@mipmap/ic_launcher_foreground`
-与 `@color/ic_launcher_background`（明 `#6750A4` / 暗 `#4F378B`）。
+`scripts/gen-launcher-icons.py` 生成 5 个密度 × 3 类共 15 张 PNG，采用
+**方案 D · 最短解轨迹**：不画 24 门盘面，只留一条 4 段阶梯折线（par 语义）、
+写 `5` 的实心圆角值 token（沿用 `VISUAL-SPEC.md` §3「唯一实心方块」）、拐点节点圆、
+末端虚线终点环、底部三道步数刻度。配色与 widget 的 `values/colors.xml` 同源。
+`mipmap-anydpi-v26` 的自适应图标指向 `@mipmap/ic_launcher_foreground` 与
+`@color/ic_launcher_background`（明 `#6750A4` / 暗 `#4F378B`）。
 Capacitor 默认那两份无引用的青绿网格矢量与默认前景已清除。
 
-箭头头部最初用两条粗线拼成 V 形，PIL 粗线的 butt 线帽在尖点交汇出**平顶 + 直角凸块**
-（视觉上像被削平），已改为 `polygon` 实心等腰三角、折线收进三角底盘。`--check` 里加了
-确定性几何断言（尖角朝路径方向、底边宽度 = 2×half、三顶点不共线）与 adaptive 安全区
-（中心 72dp = 66.7%）/ 不贴边 / bbox 居中检查，防止回退到粗线画法。
+几何集中在 `SCHEME` 常量（归一化 1000 系）。`--check` 里的 `check_scheme()` 是
+**纯数学**校验（不渲染、不依赖字体）：轨迹恰好 5 点 4 段且无斜线、终点环在末端右前方、
+所有元素（含刻度与外溢量）落在 adaptive 保底可见区（中心 72dp = 66.7%）、构图居中；
+再对 15 张 PNG 做不贴边 / 安全区 / bbox 居中的像素级检查。图标箭头时代的
+「实心等腰三角」断言已随方案更替换掉，防止回退到旧画法。
 
-生成与 `--check` 只依赖 **Pillow**（不引入 numpy 等第二依赖，CI 装包最轻）。
-CI 里 `Verify launcher icons reproducible` 用 `--check` 验全套尺寸与几何，
-`Verify launcher icons packaged in APK` 用 `unzip -l` + `aapt dump badging` 断言
-**图标确实进了 APK**，并从 APK 解出 adaptive 前景与源码比对尺寸，防止
-「源码修好了、APK 里还是旧图」这类漂移。
+生成与 `--check` 只依赖 **Pillow**（不引入 numpy 等第二依赖，CI 装包最轻）；
+生成时需要一个系统 bold 字体画 token 里的「5」，CI 只跑 `--check` 不重新渲染，
+因此不对 runner 提字体要求。CI 里 `Verify launcher icons reproducible` 用 `--check`
+验全套尺寸与几何，`Verify launcher icons packaged in APK` 用 `unzip -l` +
+`aapt dump badging` 断言**图标确实进了 APK**，并从 APK 解出 adaptive 前景与源码
+比对尺寸，防止「源码修好了、APK 里还是旧图」这类漂移。
+
+方案对照与取舍见 `docs/icon-proposals/图标方案说明.md`（六套方案 × 三种外壳的预览与生成脚本）。
 
 ## 构建
 
 ```bash
 npm ci
 npm run build:bridge      # Web → 原生接线脚本
-npm run verify:web        # 89 项静态接线自检
+npm run verify:web        # 91 项静态接线自检
 npx cap sync android      # 复制 www + 生成插件注册
 cd android && ./gradlew assembleDebug
 ```
@@ -93,7 +99,7 @@ cd android && ./gradlew assembleDebug
 ## CI
 
 `.github/workflows/build.yml`：Node 22 + JDK 21 → `npm ci` → build:bridge →
-verify:web（89 项）→ `tsc --noEmit` → `cap sync` → `git diff --exit-code` 卡生成物漂移
+verify:web（91 项）→ `tsc --noEmit` → `cap sync` → `git diff --exit-code` 卡生成物漂移
 → 图标可复跑校验 → 校验资产入包 → `assembleDebug` → **图标入 APK 断言** →
 上传 APK artifact（名 `daily-maze-debug-apk`）→ 官方 Pages 三件套部署 `www/`。
 
