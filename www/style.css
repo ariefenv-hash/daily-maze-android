@@ -2,7 +2,7 @@
  * 每日一盘 · 统一视觉规范（对齐 md3e-try 实验田组件）
  *
  * 本文件是「视觉规范」而非「组件移植」：把实验田里 AospRippleSurface、
- * MaterialButton、MaterialShapes 官方几何底板、md-sys-color 令牌、spring 手感、
+ * MaterialButton、MaterialShapes 官方形状库、md-sys-color 令牌、spring 手感、
  * 折角 snackbar 的取值抽成一套纯 CSS 令牌，让零依赖静态页与实验田同语言。
  * 逐项来源与取舍见 VISUAL-SPEC.md。
  * ========================================================================== */
@@ -68,9 +68,6 @@
     --gate-mul: var(--gate-mul-dark); --gate-mul-on: var(--gate-mul-on-dark);
     --gate-div: var(--gate-div-dark); --gate-div-on: var(--gate-div-on-dark);
   }
-  /* 暗底上容器色本身更亮，底板降一档权重，保持「不抢棋盘」 */
-  .bd-cookie9 { opacity: .38; }
-  .bd-softburst { opacity: .26; }
 }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -109,9 +106,7 @@ body::before {
 .topbar { display: flex; align-items: center; justify-content: space-between; min-height: 30px; }
 .day { font-size: 13px; letter-spacing: .06em; color: var(--md-sys-color-on-surface-variant); }
 .streak { font-size: 12.5px; font-weight: 600; color: var(--md-sys-color-primary); display: flex; gap: 5px; align-items: center; }
-.streak .badge { width: 14px; height: 14px; display: block; flex: none; }
-.streak .badge svg { width: 100%; height: 100%; display: block; }
-.streak .badge path { fill: currentColor; }
+.streak .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 
 /* ── 棋盘卡：M3E large shape + 状态层描边 ── */
 .board-wrap {
@@ -126,20 +121,7 @@ body::before {
   padding: 18px;
   box-shadow: 0 2px 6px rgba(0,0,0,.04), 0 12px 32px rgba(0,0,0,.06);
 }
-.board-inner { position: relative; z-index: 1; width: 100%; height: 100%; }
-
-/* ── 官方几何底板（MDC-Android 1.14.0 MaterialShapes.java）─────────────
-   5 个形状里的 3 个在这里做静态拼贴：形状本身是「底板」，不是加载指示器，
-   不跑 Morph 逐帧形变、不参与指针事件。path 由 scripts/gen-shapes.mjs
-   从实验田 materialShapes.ts 逐值导出到 www/shapes.js（sha256 锁定）。 */
-.shape-backdrop { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
-.shape-backdrop svg { position: absolute; display: block; }
-.bd-cookie9   { width: 76%; height: 76%; left: 12%; top: 12%;
-                fill: var(--md-sys-color-primary-container); opacity: .55; }
-.bd-softburst { width: 42%; height: 42%; right: -5%; top: -4%;
-                fill: var(--md-sys-color-secondary-container); opacity: .42; }
-.bd-clamshell { width: 40%; height: 40%; left: -4%; bottom: -3%;
-                fill: var(--md-sys-color-primary); opacity: .08; }
+.board-inner { position: relative; width: 100%; height: 100%; }
 
 /* 连边（虚线，沿用 V5.2） */
 .edge {
@@ -181,14 +163,10 @@ body::before {
 }
 .node.visited { background: color-mix(in srgb, var(--md-sys-color-secondary-container) 75%, transparent); color: var(--md-sys-color-on-secondary-container); }
 .node.goal {
-  background: transparent; border: 0;
+  background: transparent; border: 2px dashed var(--md-sys-color-outline);
   color: var(--md-sys-color-on-surface); font-weight: 800; font-size: 15px;
 }
-.node .goal-shape { position: absolute; inset: 0; width: 100%; height: 100%; }
-.node .goal-shape path { fill: none; stroke: var(--md-sys-color-outline);
-                         stroke-width: 3; stroke-dasharray: 4 4; }
-.node.goal.reached .goal-shape path { stroke: var(--md-sys-color-primary); stroke-dasharray: none; }
-.node .goal-value { position: relative; }
+.node.goal.reached { border-style: solid; border-color: var(--md-sys-color-primary); }
 
 /* 携带的值：主视觉，弹簧落位 */
 .token {
@@ -202,7 +180,7 @@ body::before {
               color var(--dur-medium), filter var(--dur-medium);
   pointer-events: none;
 }
-/* 形状底板：官方 SQUARE 圆润方（通关一次性切 COOKIE_9，非逐帧加载动画） */
+/* 形状底板：官方 SQUARE 圆润方，作元素自身底板（非背景、非加载指示器） */
 .token .token-shape { position: absolute; inset: 0; width: 100%; height: 100%; fill: currentColor; }
 .token .token-shape path { fill: inherit; }
 .token .token-value { position: relative; z-index: 1; color: var(--md-sys-color-on-primary); }
@@ -242,6 +220,32 @@ body::before {
 .btn:focus-visible { outline: 2px solid var(--md-sys-color-primary); outline-offset: 2px;
   background: color-mix(in srgb, var(--md-sys-color-primary) calc(var(--state-focus)*100%), transparent); }
 
+/* ── 形状库作按钮自身底板（唯一一个破格元素 = tension）─────────────────
+   官方口径：35 形状用于 interesting containers / 装饰与强调，裁的是元素自身，
+   不是铺在内容背后；只在 exactly one element 上打破周围圆角语言。
+   非矩形阴影必须放父级 drop-shadow（直接给被裁元素 box-shadow 会被裁掉）。
+   交互态用空间弹簧驱动的尺寸形变，对应 Views 侧
+   StateListShapeAppearanceModel + SpringForce 与 Compose 侧 ToggleButtonShapes；
+   不收编 polygon Morph 引擎，也不引入加载指示器。 */
+.shape-btn-wrap { filter: drop-shadow(0 2px 5px color-mix(in srgb, var(--md-sys-color-primary) 22%, transparent)); }
+.btn.shape-btn { position: relative; border-radius: 0; }
+/* tonal 的矩形背景会让形状底板看不见：本体透明，填充交给 SVG 形状自身 */
+.btn.tonal.shape-btn, .btn.shape-btn:hover, .btn.shape-btn:active,
+.btn.shape-btn:focus-visible { background: transparent; }
+.btn.shape-btn .shape-btn-bg {
+  position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0;
+  fill: var(--md-sys-color-secondary-container);
+  transform: scale(1);
+  transition: transform var(--dur-medium) var(--motion-spring),
+              fill var(--dur-short);
+}
+.btn.shape-btn .btn-label { position: relative; z-index: 1; }
+.btn.shape-btn:hover .shape-btn-bg, .btn.shape-btn:active .shape-btn-bg { opacity: 1; }
+.btn.shape-btn:hover .shape-btn-bg { fill: color-mix(in srgb, var(--md-sys-color-secondary-container) 88%, var(--md-sys-color-primary)); }
+.btn.shape-btn:active .shape-btn-bg { transform: scale(.93); }
+.btn.shape-btn:focus-visible { outline-offset: 4px; }
+.btn.shape-btn:disabled .shape-btn-bg { opacity: .38; }
+
 /* ── 折角 snackbar：MD2 shape theming 的品牌化用法（见 R53 考证） ──
    右上角 12px 直切 + 6px 圆角，inverse-surface，左侧轨道刻度 */
 .toast {
@@ -271,13 +275,14 @@ body::before {
   opacity: 0; transition: opacity var(--dur-long);
 }
 .win-veil.show { opacity: 1; }
-/* 通关一次性形状浮现（SOFT_BURST 官方底板），不是加载指示器 */
-.win-veil .win-shape {
+/* 一处 hero moment：单个官方形状淡入（moments of delight），
+   不铺背景、不绑定语义、不是加载指示器 */
+.win-veil .hero-shape {
   position: absolute; left: 50%; top: 45%; width: min(64vw, 300px); aspect-ratio: 1;
   transform: translate(-50%, -50%);
 }
-.win-veil .win-shape svg { width: 100%; height: 100%; display: block; }
-.win-veil .win-shape path { fill: color-mix(in srgb, var(--md-sys-color-primary) 13%, transparent); }
+.win-veil .hero-shape svg { width: 100%; height: 100%; display: block; }
+.win-veil .hero-shape path { fill: color-mix(in srgb, var(--md-sys-color-primary) 13%, transparent); }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }

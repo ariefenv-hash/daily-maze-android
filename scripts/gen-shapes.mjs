@@ -14,7 +14,7 @@
  * 经实验田 src/aosp/materialShapes.ts 逐顶点逐圆角值移植（RoundedPolygon /
  * Cubic.circularArc / normalizeToRect），再由 cubicsToSvgPath(cubics,50,50,50)
  * 把归一化域 [-1,1] 映射到 0..100 viewBox。
- * 本页只取 5 个用于「底板」，不是加载指示器，也不跑 Morph 逐帧形变。
+ * 本页只取 3 个用于「元素自身底板 / hero moment」，不是加载指示器，也不跑 Morph 逐帧形变。
  */
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -27,10 +27,8 @@ const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const OUT = join(ROOT, 'www/shapes.js');
 const CHOOSE = [
   ['SQUARE',      'Square · 圆角方',    '基础几何'],
-  ['COOKIE_9',    'Cookie 9 · 九瓣',    '徽章饼干'],
-  ['SOFT_BURST',  'SoftBurst · 柔星芒', '星芒花瓣'],
   ['COOKIE_4',    'Cookie 4 · 四瓣',    '徽章饼干'],
-  ['CLAM_SHELL',  'ClamShell · 贝壳',   '徽章饼干'],
+  ['SOFT_BURST',  'SoftBurst · 柔星芒', '星芒花瓣'],
 ];
 const SOURCE = 'MDC-Android 1.14.0 MaterialShapes.java L58-497 → md3e-try/src/aosp/materialShapes.ts → cubicsToSvgPath(cubics,50,50,50)';
 
@@ -44,7 +42,7 @@ function emit(entries) {
   ).join(',\n');
   const txt = `/**
  * 官方几何底板（构建期导出，零运行时依赖）。${SOURCE}
- * 归一化域 [-1,1] 映射为 0..100 viewBox；仅作底板/容器，非加载指示器。
+ * 归一化域 [-1,1] 映射为 0..100 viewBox；仅作元素自身底板 / hero moment，非背景、非加载指示器。
  * 由 scripts/gen-shapes.mjs 生成；sha256 清单供 --check 防漂移。
  */
 (function () {

@@ -87,63 +87,88 @@ outline-variant` 同一套角色名与取值族。
 所有解题信息同屏可见、不滚动、无隐藏线索。
 `body::before` 是实验田 `AmbientBackdrop` 的静态化极淡环境光（无 WebGL）。
 
-## 8. 官方几何底板（MDC-Android 1.14.0 MaterialShapes.java）
+## 8. 官方形状库作「元素自身底板」（MDC-Android 1.14.0 MaterialShapes.java）
 
-> 第 4 步的产物。**形状本身就是底板/容器**，不是加载指示器，也不跑 Morph 逐帧形变。
-> 这是 M3E 里「形变组件」的另一类合法用途：把官方形状当作承载内容的底层面。
+> 第 4 步误用后按官方口径重做。**形状不是背景墙纸**，是按钮 / token 这类元素
+> 自己的容器与裁切形状；不跑 Morph 逐帧形变、不引入加载指示器。
+> 完整考证见 `M3E形状库官方用法考证.md`（本轮外置报告）。
+
+### 官方两条形状线，别混
+
+| | 体系 | 用途 |
+|---|---|---|
+| A | corner radius scale（10 档 + 逐角 override） | 常规按钮 / 卡片 / dialog 容器；按钮默认 `corner-full` |
+| B | **Shape library / 35 官方形状**（RoundedPolygon） | 头像遮罩、图片裁切、hero CTA、**形变按钮容器**、加载指示器 |
+
+B 的硬规矩（m3.material.io Shape 页，M3E 2025-05 更新）：
+用得省（sparingly / "ask why this shape, here"）、只在 **exactly one element**
+上破格造 tension、morph 必须由交互状态触发、**别铺在信息密集容器背后**、
+**形状不绑定固定语义**（shape is versatile, not semantic）。
+
+真源侧佐证：
+- MDC-Android 1.14.0 `MaterialShapes.java` 的 35 常量在该版 Views 库里
+  **唯一直接消费**是 `LoadingIndicatorDrawingDelegate` 的 7 形 Morph 序列
+  ——正是本项目明确排除的那条线。
+- 「按钮形状随交互弹簧形变」在 Views 侧由 `StateListShapeAppearanceModel` +
+  `MaterialShapeDrawable.setCornerSpringForce()` 实现；Compose 侧由
+  `RoundedPolygon.toShape()` + `ToggleButtonShapes(shape, pressedShape, checkedShape)` 实现。
 
 ### 来源与导出
 
-实验田 `md3e-try` 的 `MaterialShapesGallery` 收编了 MDC-Android 1.14.0
-`MaterialShapes.java L58-497` 的 **35 个公开形状常量**，逐个经
-`normalize(shape, radial=true)` 归一，底座是 androidx.graphics.shapes 的
-`RoundedPolygon` / `Cubic.circularArc`；实验田 `src/aosp/materialShapes.ts`
-（1780 行）是逐顶点逐圆角值的 Web 转译。
-
-本页**不移植那 1780 行**（会破坏零依赖 / `file://` 直开），而是构建期用
-`scripts/gen-shapes.mjs` 从实验田真源导出 **5 条 SVG path** 到 `www/shapes.js`：
+实验田 `md3e-try` 的 `src/aosp/materialShapes.ts`（1780 行）是 MDC-Android 1.14.0
+`MaterialShapes.java L58-497` 35 常量的逐顶点逐圆角值 Web 转译。本页不移植那
+1780 行（会破坏零依赖 / `file://` 直开），而是构建期用 `scripts/gen-shapes.mjs`
+从实验田真源导出 **3 条 SVG path** 到 `www/shapes.js`：
 
 ```
 cubicsToSvgPath(polygon.cubics, 50, 50, 50)   // [-1,1] → 0..100 viewBox
 ```
 
-每条 path 的 sha256 内嵌在 `shapes.js` 的 `MANIFEST`，`--check` 纯 Node 校验，
-CI 也跑这一步；手改任一控制点立刻红。形状是**三次贝塞尔闭合轮廓**，
-CSS `clip-path` 不便等比缩放，所以用内联 `<svg viewBox="0 0 100 100">` 承载。
+每条 path 的 sha256 内嵌 `MANIFEST`，`--check` 纯 Node 校验，CI 也跑。
+形状是三次贝塞尔闭合轮廓，用内联 `<svg viewBox="0 0 100 100">` 承载。
 
-### 5 个形状，各有落点（无零消费常量）
+### 3 个形状，3 个落点（无零消费常量、无语义绑定）
 
 | 形状 | 落点 | 角色 |
 |---|---|---|
-| `COOKIE_9` | 棋盘中央大底板 / 通关时 token 底板 | primary-container，九瓣圆润 |
-| `SOFT_BURST` | 棋盘右上拼贴 / 通关浮现层 | secondary-container，柔星芒 |
-| `CLAM_SHELL` | 棋盘左下拼贴 / 终点节点虚线描边 | 低权重 primary，贝壳 |
-| `COOKIE_4` | 顶栏连胜徽章（14px） | currentColor，四瓣 |
-| `SQUARE` | 值 token 底板 | 官方圆润方，与图标 D 的实心圆角方块同源 |
+| `SQUARE` | 值 token 自身底板 | 官方圆润方，与图标 D 的实心圆角方块同源；通关只转绿、不换形状 |
+| `COOKIE_4` | **唯一一个**形状底板按钮（tonal「重开」） | tension 的 exactly one element，`preserveAspectRatio="none"` 拉伸到按钮矩形 |
+| `SOFT_BURST` | 通关覆盖层里一处 hero moment 淡入 | moments of delight；不铺背景、不表示「通关」 |
 
-棋盘那一层是 **3 个形状的静态拼贴**（多重几何组件），`pointer-events:none` /
-`z-index:0`，棋盘内容 `z-index:1`；三色分别取 `primary-container` /
-`secondary-container` / `primary` 的令牌，暗色下再降一档 opacity 免得抢棋盘。
-所有底板都走 M3 令牌，没有烘焙第三套色值。
+**已删除的误用**：棋盘背后 3 形状静态拼贴（`.bd-cookie9` / `.bd-softburst` /
+`.bd-clamshell`）、连胜徽章固定 COOKIE_4、终点节点固定 CLAM_SHELL、通关切
+COOKIE_9 这种给形状绑语义的做法。
 
-### 一次状态切换，不是加载动画
+### 形状按钮怎么落
 
-token 底板平时是 `SQUARE`；通关时**一次性**换成 `COOKIE_9` 并转绿，配合已有的
-折角 snackbar 与 1.2s 通关覆盖层。`win-shape` 也是通关时淡入一次的 `SOFT_BURST`。
-两处都没有 `requestAnimationFrame` 循环、没有无限迭代动画——**严格排除
-`M3LoadingIndicator` 那条 650ms / 7 形逐帧形变线**：生成一个关卡是秒开的，
-加载组件在这里没有用途，属于范围裁剪而非「Web 做不到」。
+- SVG 是按钮**自己的底板**：`preserveAspectRatio="none"` 拉伸到按钮矩形，
+  本体 `background: transparent` + `border-radius: 0`，填充由 SVG 的
+  `fill: var(--md-sys-color-secondary-container)` 承担，文字 `z-index:1`。
+- 非矩形阴影放父级 `.shape-btn-wrap { filter: drop-shadow(...) }`；
+  直接给被裁元素 `box-shadow` 会被裁掉或退化成矩形框。
+- **交互态**：`:active` 用 `--motion-spring`（k=200 ζ=0.6 近似）驱动
+  `scale(.93)` 的空间弹簧尺寸形变，状态层走 `color-mix()`。
+  这是 Web 侧对 Views `StateListShapeAppearanceModel + SpringForce` /
+  Compose `ToggleButtonShapes` 的**近似**，诚实标注为范围裁剪：
+  未收编 polygon Morph 引擎，不是逐帧 path 插值，也不是能力缺失
+  （CSS `d` 插值在 Chrome 153 可用）。
+
+### 严格排除的东西
+
+`M3LoadingIndicator`、7 形逐帧 Morph 序列、`INDETERMINATE_SHAPES`、
+`getLoadingIndicatorMorphCubics`、`requestAnimationFrame` 循环、无限迭代动画
+**全部没有**。生成一个关卡是秒开的，加载组件在这里没有用途。
 
 ### 取舍与自证
 
-- **范围裁剪**：35 个官方形状只取 5 个；不收编 `Morph` 的 `featureMapper` /
-  `cutAndShift` 配对算法，`shapes.js` 只是构建期导出的静态 path 数据（6.8 KB）。
-- **不是 Web 极限**：SVG `<path>` 与 CSS `d` 插值在 Chrome 153 都可用（实验田已证），
-  这里选静态底板是设计取舍，不是能力缺失。
-- 证据：`scripts/verify-shapes.cjs` 真 Chrome + Playwright **29 项**
-  （sha256 逐值、拼贴层级、各处底板、通关切换、明暗、4 视口、零循环动画、
-  零 4xx、门点击不被拦截）；`npm run verify:web` 静态 **120 项**含形状体系断言；
-  `node scripts/gen-shapes.mjs --check` 防导出漂移。
+- **范围裁剪**：35 个官方形状只取 3 个；交互态走 corner/空间弹簧近似，
+  不收编 `Morph` 的 `featureMapper` / `cutAndShift` 配对算法；`shapes.js`
+  只是构建期导出的静态 path 数据（约 5 KB）。
+- **不是 Web 极限**：SVG `<path>`、CSS `d` 插值、`mask-image` 在 Chrome 153 都可用。
+- 证据：`scripts/verify-shapes.cjs` 真 Chrome + Playwright **39 项**
+  （sha256 逐值、**严禁背景拼贴**、tension 唯一、按钮 path/层级/父级阴影、
+  交互弹簧、明暗、4 视口、零循环动画、零 4xx、门点击不被拦截）；
+  `npm run verify:web` 静态 **123 项**；`gen-shapes.mjs --check` 防导出漂移。
 
 ## 规范自检清单
 
@@ -154,6 +179,7 @@ token 底板平时是 `SQUARE`；通关时**一次性**换成 `COOKIE_9` 并转�
 - [x] 涟漪 / 按钮 / 反馈条 / 弹簧 / 形状 全部走令牌
 - [x] `prefers-reduced-motion` 与 `color-scheme` 就位
 - [x] 每处"没搬实验田完整实现"都在上文标成范围裁剪，不冒充平台极限
-- [x] 5 个官方几何底板由构建期真源导出，sha256 清单 + `--check` 防漂移（§8）
-- [x] 无加载指示器 / 无逐帧 Morph 循环；通关形状切换是一次性的（§8）
+- [x] 3 个官方形状由构建期真源导出，sha256 清单 + `--check` 防漂移（§8）
+- [x] 形状只作元素自身底板，不铺背景、不绑语义、只有一个破格元素（§8）
+- [x] 无加载指示器 / 无逐帧 Morph 循环 / 无 rAF 循环（§8）
 

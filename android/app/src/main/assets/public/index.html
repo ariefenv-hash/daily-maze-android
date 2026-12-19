@@ -12,13 +12,11 @@
 <div class="app">
   <div class="topbar">
     <span class="day" id="day"></span>
-    <span class="streak" id="streak"><span class="badge" id="streak-badge"></span><span id="streak-text"></span></span>
+    <span class="streak" id="streak"><span class="dot"></span><span id="streak-text"></span></span>
   </div>
 
   <div class="board-wrap">
     <div class="board ripple-host" id="board">
-      <!-- 官方几何底板拼贴（构建期导出的 SVG path，静态、不参与交互） -->
-      <div class="shape-backdrop" id="shape-backdrop" aria-hidden="true"></div>
       <div class="board-inner" id="board-inner"></div>
     </div>
   </div>
@@ -28,12 +26,14 @@
     <div class="actions">
       <button class="btn" id="btn-hint">提示</button>
       <button class="btn" id="btn-undo">撤销</button>
-      <button class="btn tonal" id="btn-reset">重开</button>
+      <div class="shape-btn-wrap">
+        <button class="btn tonal shape-btn" id="btn-reset"><span class="btn-label">重开</span></button>
+      </div>
     </div>
   </div>
 </div>
 
-<div class="win-veil" id="win-veil"><div class="win-shape" id="win-shape" aria-hidden="true"></div></div>
+<div class="win-veil" id="win-veil"><div class="hero-shape" id="hero-shape" aria-hidden="true"></div></div>
 <div class="toast" id="toast"></div>
 
 <script src="shapes.js"></script>

@@ -38,14 +38,16 @@
 
   function edgeKey(a, b) { return `${a.x},${a.y}→${b.x},${b.y}`; }
 
-  /* ── 官方几何底板：静态拼贴，只挂一次（不是加载指示器、不跑逐帧 Morph） ──
-     形状来自 MDC-Android 1.14.0 MaterialShapes.java 经实验田逐值导出，见 shapes.js */
+  /* ── 官方形状库：只作「元素自身的底板」与一处 hero moment ──────────────
+     不是背景拼贴、不是加载指示器、不跑逐帧 Morph 循环。
+     来源 MDC-Android 1.14.0 MaterialShapes.java，经实验田逐值导出，见 shapes.js。
+     官方口径：形状用得省、只在一个元素上制造 tension、不绑定固定语义。 */
   function mountShapes() {
-    const bd = $('shape-backdrop');
-    [['COOKIE_9', 'bd-cookie9'], ['SOFT_BURST', 'bd-softburst'], ['CLAM_SHELL', 'bd-clamshell']]
-      .forEach(([id, cls]) => { const e = S.svg(id, cls); if (e) bd.appendChild(e); });
-    const badge = S.svg('COOKIE_4'); if (badge) $('streak-badge').appendChild(badge);
-    const win = S.svg('SOFT_BURST'); if (win) $('win-shape').appendChild(win);
+    // tension 的「exactly one element」：底部三按钮里只有 tonal 这一个换形状底板
+    const btnBg = S.svg('COOKIE_4', 'shape-btn-bg', { preserveAspectRatio: 'none' });
+    if (btnBg) $('btn-reset').insertBefore(btnBg, $('btn-reset').firstChild);
+    // 一处 hero moment（通关淡入），形状不表示「通关」，形状 versatile not semantic
+    const hero = S.svg('SOFT_BURST'); if (hero) $('hero-shape').appendChild(hero);
   }
 
   function render() {
@@ -90,12 +92,7 @@
       n.className = 'node';
       const isGoal = x === P.exit.x && y === P.exit.y;
       const visited = path.some(p => p.x === x && p.y === y);
-      if (isGoal) {
-        n.classList.add('goal');
-        const gs = S.svg('CLAM_SHELL', 'goal-shape'); if (gs) n.appendChild(gs);
-        const gv = document.createElement('span'); gv.className = 'goal-value';
-        gv.textContent = P.target; n.appendChild(gv);
-      }
+      if (isGoal) { n.classList.add('goal'); n.textContent = P.target; }
       else if (visited) n.classList.add('visited');
       if (hintCells.some(c => c.x === x && c.y === y)) n.style.outline = '2px solid var(--md-sys-color-primary)';
       n.style.left = pct(cx(x)); n.style.top = pct(cx(y));
@@ -107,8 +104,8 @@
     t.className = 'token' + (won ? ' win' : '');
     t.id = 'token';
     /* 底板用官方 SQUARE 圆润方（与图标 D 的实心圆角方块同源）；
-       通关一次性切到 COOKIE_9，是状态切换而非加载动画 */
-    const ts = S.svg(won ? 'COOKIE_9' : 'SQUARE', 'token-shape');
+       形状固定，通关只换色，不给形状绑定「通关」语义 */
+    const ts = S.svg('SQUARE', 'token-shape');
     if (ts) t.appendChild(ts);
     const tv = document.createElement('span');
     tv.className = 'token-value'; tv.textContent = value;

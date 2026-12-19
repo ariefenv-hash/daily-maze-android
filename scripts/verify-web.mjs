@@ -136,26 +136,36 @@ ok('Capacitor 默认 splash.png 全清',
 ok('versionCode/versionName 已递增（破厂商安装器图标缓存）',
    /versionCode\s+([2-9]|\d{2,})/.test(read('android/app/build.gradle')) &&
    read('android/app/build.gradle').includes('versionName "1.0.1"'));
-// 官方几何底板（MDC-Android 1.14.0 MaterialShapes.java，构建期导出）
+// 官方形状库用法（MDC-Android 1.14.0 MaterialShapes.java，构建期导出）
 const shapes = read('www/shapes.js');
 const gen = read('scripts/gen-shapes.mjs');
 const shCss = read('www/style.css');
+const appJs = read('www/app.js');
 ok('shapes.js 标注真源与导出方式',
    shapes.includes('MaterialShapes.java') && shapes.includes('cubicsToSvgPath') && shapes.includes('MANIFEST'));
-ok('5 个形状均有 sha256 清单', (shapes.match(/"(SQUARE|COOKIE_9|SOFT_BURST|COOKIE_4|CLAM_SHELL)": "[a-f0-9]{64}"/g) || []).length === 5);
+ok('只导出 3 个形状且均有 sha256 清单（sparingly）',
+   (shapes.match(/"(SQUARE|COOKIE_4|SOFT_BURST)": "[a-f0-9]{64}"/g) || []).length === 3 &&
+   !/COOKIE_9|CLAM_SHELL|LOADING_INDICATOR_SHAPES/.test(shapes));
 ok('gen-shapes.mjs 支持 --check 防漂移', gen.includes("args.includes('--check')") && gen.includes('function check()'));
-ok('CI 校验几何底板导出未漂移', read('.github/workflows/build.yml').includes('gen-shapes.mjs --check'));
-ok('形状底板有独立浏览器专项', existsSync(join(root, 'scripts/verify-shapes.cjs')));
-ok('底板挂载点齐全', ['shape-backdrop','streak-badge','win-shape'].every(id => html.includes('id="' + id + '"')));
-ok('CSS 定义三色拼贴底板', ['.bd-cookie9','.bd-softburst','.bd-clamshell'].every(c => shCss.includes(c)));
-ok('CSS 定义 token / goal / badge 形状底板',
-   ['.token-shape','.goal-shape','.streak .badge','.win-shape'].every(c => shCss.includes(c)));
-ok('app.js 挂载 5 个形状（无零消费常量）',
-   ['COOKIE_9','SOFT_BURST','CLAM_SHELL','COOKIE_4','SQUARE'].every(id => read('www/app.js').includes("'" + id + "'")));
-ok('底板静态、不参与指针事件', shCss.includes('pointer-events: none') && shCss.includes('z-index: 0'));
-ok('明确排除形变加载指示器',
-   !/M3LoadingIndicator|LOADING_INDICATOR_SHAPES|getLoadingIndicatorMorphCubics|morphFraction/.test(shapes + read('www/app.js') + css));
-ok('底板仍走 M3 令牌（无烘焙色）',
+ok('CI 校验形状导出未漂移', read('.github/workflows/build.yml').includes('gen-shapes.mjs --check'));
+ok('形状用法有独立浏览器专项', existsSync(join(root, 'scripts/verify-shapes.cjs')));
+ok('无背景拼贴挂载点', !html.includes('shape-backdrop') && !html.includes('streak-badge'));
+ok('形状按钮与 hero 挂载点齐全', ['btn-reset','hero-shape'].every(id => html.includes('id="' + id + '"')));
+ok('CSS 严禁三色拼贴背景层', !/\.bd-|shape-backdrop|goal-shape|streak \.badge|win-shape/.test(shCss));
+ok('CSS：形状只裁按钮自身 / token 自身 / 单处 hero',
+   ['.shape-btn-bg','.shape-btn-wrap','.token-shape','.hero-shape'].every(c => shCss.includes(c)));
+ok('CSS：非矩形阴影放父级 drop-shadow', shCss.includes('.shape-btn-wrap { filter: drop-shadow'));
+ok('CSS：交互态走空间弹簧（非加载动画）',
+   shCss.includes(':active .shape-btn-bg') && shCss.includes('var(--motion-spring)') &&
+   shCss.includes('StateListShapeAppearanceModel') && shCss.includes('ToggleButtonShapes'));
+ok('app.js 只挂 3 个形状（无零消费常量）',
+   ['SQUARE','COOKIE_4','SOFT_BURST'].every(id => appJs.includes("'" + id + "'")) &&
+   !/COOKIE_9|CLAM_SHELL/.test(appJs));
+ok('形状语义解绑（不叫终点/连胜/通关专用形状）',
+   !/goal-shape|badge|通关专用/.test(appJs + shCss));
+ok('明确排除形变加载指示器与 Morph 引擎',
+   !/M3LoadingIndicator|LOADING_INDICATOR_SHAPES|getLoadingIndicatorMorphCubics|morphFraction|INDETERMINATE_SHAPES/.test(shapes + appJs + css));
+ok('形状层仍走 M3 令牌（无烘焙色）',
    shCss.includes('var(--md-sys-color-primary-container)') && shCss.includes('var(--md-sys-color-secondary-container)'));
 ok('shapes.js 同步进 APK 资产（android/.gitignore 忽略该目录，须强制跟踪）',
    existsSync(join(root, 'android/app/src/main/assets/public/shapes.js')) &&
