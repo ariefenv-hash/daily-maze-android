@@ -61,7 +61,7 @@ Web 端 `DailyWidgetWeb` 在 `isAvailable()` 返回 `false`，所以 GitHub Page
 
 ### 应用图标
 
-`scripts/gen-launcher-icons.py` 生成 5 个密度 × 3 类共 15 张 PNG，采用
+`scripts/gen-launcher-icons.py` 生成 5 个密度 × 4 类共 20 张 PNG，采用
 **方案 D · 最短解轨迹**：不画 24 门盘面，只留一条 4 段阶梯折线（par 语义）、
 写 `5` 的实心圆角值 token（沿用 `VISUAL-SPEC.md` §3「唯一实心方块」）、拐点节点圆、
 末端虚线终点环、底部三道步数刻度。配色与 widget 的 `values/colors.xml` 同源。
@@ -72,7 +72,7 @@ Capacitor 默认那两份无引用的青绿网格矢量与默认前景已清除�
 几何集中在 `SCHEME` 常量（归一化 1000 系）。`--check` 里的 `check_scheme()` 是
 **纯数学**校验（不渲染、不依赖字体）：轨迹恰好 5 点 4 段且无斜线、终点环在末端右前方、
 所有元素（含刻度与外溢量）落在 adaptive 保底可见区（中心 72dp = 66.7%）、构图居中；
-再对 15 张 PNG 做不贴边 / 安全区 / bbox 居中的像素级检查。图标箭头时代的
+再对 20 张 PNG 做不贴边 / 安全区 / bbox 居中的像素级检查。图标箭头时代的
 「实心等腰三角」断言已随方案更替换掉，防止回退到旧画法。
 
 生成与 `--check` 只依赖 **Pillow**（不引入 numpy 等第二依赖，CI 装包最轻）；
@@ -82,6 +82,28 @@ Capacitor 默认那两份无引用的青绿网格矢量与默认前景已清除�
 `aapt dump badging` 断言**图标确实进了 APK**，并从 APK 解出 adaptive 前景与源码
 比对尺寸，防止「源码修好了、APK 里还是旧图」这类漂移。
 
+### 主题图标（跟随设备主题色）
+
+两份 `mipmap-anydpi-v26/ic_launcher*.xml` 的 `<adaptive-icon>` 都加了
+`<monochrome android:drawable="@mipmap/ic_launcher_monochrome"/>`。Android 13+
+（API 33）开启系统「主题图标 / Themed icons」时，系统取这层的 **alpha 掩膜**，
+用壁纸派生的动态色着色背景层与前景层；低版本忽略该标签，继续使用彩色前景。
+
+单色层由同一 `SCHEME` 几何渲染，与彩色前景**形状零漂移**：
+- 前景纯白、无色相（不把 `#6750A4` 烘焙进取色层）
+- token 里的「5」由紫底改为**透明挖空**，让着色后的背景层从数字处透出，
+  与彩色版「5 露底色」语义一致
+- 三道刻度改低 alpha，tint 后自然更淡，保留「次级」层次
+
+`--check` 的 `check_monochrome()` 用 4 条强断言守住这些性质：排除两处有意
+语义差异区后主体 alpha 掩膜逐像素一致 / 非透明像素无色相 / 「5」真挖空 /
+刻度层次在。CI 另从 APK 解出二进制 XML 验 `monochrome` 声明，并比对单色层尺寸。
+
+**生效条件（如实）**：设备 Android 13+、用户在系统设置里开启主题图标、且
+启动器支持该特性；三者缺一即回落到固定色版本。厂商实现差异不属本仓可控范围。
+效果模拟见 `docs/icon-proposals/图标_主题色模拟.png`（6 组动态色 + 固定色对照）。
+**桌面组件**跟随系统动态色是另一件事（需接 `capacitor-material-you`），本轮未做。
+
 方案对照与取舍见 `docs/icon-proposals/图标方案说明.md`（六套方案 × 三种外壳的预览与生成脚本）。
 
 ## 构建
@@ -89,7 +111,7 @@ Capacitor 默认那两份无引用的青绿网格矢量与默认前景已清除�
 ```bash
 npm ci
 npm run build:bridge      # Web → 原生接线脚本
-npm run verify:web        # 91 项静态接线自检
+npm run verify:web        # 101 项静态接线自检
 npx cap sync android      # 复制 www + 生成插件注册
 cd android && ./gradlew assembleDebug
 ```
@@ -99,7 +121,7 @@ cd android && ./gradlew assembleDebug
 ## CI
 
 `.github/workflows/build.yml`：Node 22 + JDK 21 → `npm ci` → build:bridge →
-verify:web（91 项）→ `tsc --noEmit` → `cap sync` → `git diff --exit-code` 卡生成物漂移
+verify:web（101 项）→ `tsc --noEmit` → `cap sync` → `git diff --exit-code` 卡生成物漂移
 → 图标可复跑校验 → 校验资产入包 → `assembleDebug` → **图标入 APK 断言** →
 上传 APK artifact（名 `daily-maze-debug-apk`）→ 官方 Pages 三件套部署 `www/`。
 

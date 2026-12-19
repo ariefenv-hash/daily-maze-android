@@ -98,7 +98,7 @@ ok('app.js 派发状态事件', app.includes("new Event('dailymaze:state')"));
 
 /* 应用图标（CI 也会把它打进 APK） */
 for (const d of ['mdpi','hdpi','xhdpi','xxhdpi','xxxhdpi'])
-  for (const f of ['ic_launcher.png','ic_launcher_round.png','ic_launcher_foreground.png'])
+  for (const f of ['ic_launcher.png','ic_launcher_round.png','ic_launcher_foreground.png','ic_launcher_monochrome.png'])
     ok('图标 '+d+'/'+f, existsSync(join(root, 'android/app/src/main/res/mipmap-'+d, f)));
 ok('图标背景用 M3 primary', read('android/app/src/main/res/values/ic_launcher_background.xml').includes('#6750A4'));
 ok('图标背景有暗色档', existsSync(join(root, 'android/app/src/main/res/values-night/ic_launcher_background.xml')));
@@ -113,6 +113,16 @@ ok('图标几何自检可跑', gic.includes('def check_scheme()') && gic.include
 ok('图标脚本只依赖 Pillow', !/__import__\('numpy'\)|import numpy/.test(gic) && gic.includes('ImageChops'));
 ok('CI 校验图标几何', read('.github/workflows/build.yml').includes('gen-launcher-icons.py --check'));
 ok('CI 校验图标入 APK', read('.github/workflows/build.yml').includes('Verify launcher icons'));
+// Android 13+ themed icon（系统动态色）
+const anydpi = 'android/app/src/main/res/mipmap-anydpi-v26/';
+const li = read(anydpi + 'ic_launcher.xml');
+const lir = read(anydpi + 'ic_launcher_round.xml');
+ok('两份 adaptive-icon 均声明 monochrome 层',
+   [li, lir].every(x => x.includes('<monochrome android:drawable="@mipmap/ic_launcher_monochrome"/>')));
+ok('单色层由同一几何常量生成', gic.includes('def motif(size, monochrome=False)') && gic.includes('monochrome=True'));
+ok('单色层强校验存在', gic.includes('def check_monochrome()') && gic.includes('check_monochrome()'));
+ok('CI 校验 monochrome 入 APK', read('.github/workflows/build.yml').includes("grep -q 'ic_launcher_monochrome'"));
+ok('CI 校验 adaptive-icon 声明 monochrome', read('.github/workflows/build.yml').includes("b'monochrome' in d.replace"));
 
 console.log(`\n  === ${pass} 项 / 失败 ${fail} ===`);
 process.exit(fail ? 1 : 0);

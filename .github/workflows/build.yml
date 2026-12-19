@@ -85,9 +85,10 @@ jobs:
         run: |
           APK=android/app/build/outputs/apk/debug/app-debug.apk
           unzip -l "$APK" > /tmp/apk-list.txt
-          test "$(grep -c 'ic_launcher' /tmp/apk-list.txt)" -ge 15
+          test "$(grep -c 'ic_launcher' /tmp/apk-list.txt)" -ge 20
           grep -q 'ic_launcher_foreground' /tmp/apk-list.txt
           grep -q 'ic_launcher_round' /tmp/apk-list.txt
+          grep -q 'ic_launcher_monochrome' /tmp/apk-list.txt
           AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt | head -1)
           "$AAPT" dump badging "$APK" | grep -q 'application-icon'
           # 解出 APK 内的 adaptive 前景：尺寸须与源码一致（aapt crunch 不改尺寸），
@@ -96,6 +97,19 @@ jobs:
           unzip -p "$APK" "$FG" > /tmp/apk-fg.png
           python3 -m pip install --quiet pillow
           python3 -c "from PIL import Image; a=Image.open('/tmp/apk-fg.png').size; b=Image.open('android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_foreground.png').size; assert a==b, f'APK {a} != src {b}'; print(f'  APK 内 adaptive 前景尺寸一致：{a[0]}x{a[1]}')"
+          # Android 13+ themed icon：adaptive-icon 必须声明 monochrome 层。
+          # APK 内是编译后的二进制 XML，string pool 用 UTF-16LE，去掉 NUL 再匹配。
+          XMLS=$(unzip -Z1 "$APK" | grep -i 'anydpi.*\.xml' || true)
+          test "$(echo "$XMLS" | grep -c .)" -ge 2 || { echo "::error::未找到两份 adaptive-icon XML"; exit 1; }
+          for X in $XMLS; do
+            unzip -p "$APK" "$X" > /tmp/one-launcher.xml
+            python3 -c "d=open('/tmp/one-launcher.xml','rb').read(); assert b'monochrome' in d.replace(b'\x00',b''), f'themed icon 未声明 monochrome: $X'"
+          done
+          echo "  themed icon：monochrome 层已声明"
+          # 解出 APK 内的单色层与源码比对尺寸
+          MO=$(unzip -Z1 "$APK" | grep 'ic_launcher_monochrome' | grep xxxhdpi | head -1)
+          unzip -p "$APK" "$MO" > /tmp/apk-mono.png
+          python3 -c "from PIL import Image; a=Image.open('/tmp/apk-mono.png').size; b=Image.open('android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_monochrome.png').size; assert a==b, f'APK {a} != src {b}'; print(f'  APK 内 monochrome 尺寸一致：{a[0]}x{a[1]}')"
           echo "图标已入 APK：$(grep -c 'ic_launcher' /tmp/apk-list.txt) 条"
 
       - name: Upload APK artifact
