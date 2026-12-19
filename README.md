@@ -138,12 +138,23 @@ Capacitor `BridgeActivity` 不调用 `installSplashScreen()`。
 
 方案对照与取舍见 `docs/icon-proposals/图标方案说明.md`（六套方案 × 三种外壳的预览与生成脚本）。
 
+### 官方几何底板（第 4 步）
+
+棋盘背后是 **3 个官方形状的静态拼贴**，加上值 token / 终点节点 / 连胜徽章 /
+通关浮现层，共 5 个 MDC-Android 1.14.0 `MaterialShapes.java` 形状作**底板**，
+由 `scripts/gen-shapes.mjs` 从实验田 `materialShapes.ts` 逐值导出到 `www/shapes.js`
+（sha256 清单 + `--check` 防漂移）。**没有引入形变加载指示器**——生成一个关卡秒开，
+用不上；也没有收编 1780 行的 `Morph` 引擎，保住零依赖 / `file://` 直开。
+
+逐项来源、落点、取舍与证据见 `VISUAL-SPEC.md` §8；真浏览器专项是
+`node scripts/verify-shapes.cjs`（需先起 `python3 -m http.server 5423 --directory www`）。
+
 ## 构建
 
 ```bash
 npm ci
 npm run build:bridge      # Web → 原生接线脚本
-npm run verify:web        # 106 项静态接线自检
+npm run verify:web        # 120 项静态接线自检
 npx cap sync android      # 复制 www + 生成插件注册
 cd android && ./gradlew assembleDebug
 ```
@@ -153,7 +164,7 @@ cd android && ./gradlew assembleDebug
 ## CI
 
 `.github/workflows/build.yml`：Node 22 + JDK 21 → `npm ci` → build:bridge →
-verify:web（106 项）→ `tsc --noEmit` → `cap sync` → `git diff --exit-code` 卡生成物漂移
+verify:web（120 项）→ `tsc --noEmit` → `cap sync` → `git diff --exit-code` 卡生成物漂移
 → 图标可复跑校验 → 校验资产入包 → `assembleDebug` → **图标入 APK 断言** →
 上传 APK artifact（名 `daily-maze-debug-apk`）→ 官方 Pages 三件套部署 `www/`。
 

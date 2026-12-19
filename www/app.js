@@ -6,6 +6,7 @@
 (function () {
   'use strict';
   const M = window.DailyMaze;
+  const S = window.DailyMazeShapes;
   const $ = id => document.getElementById(id);
   const KEY = 'daily-maze.v1';
 
@@ -36,6 +37,16 @@
   const pct = v => v.toFixed(3) + '%';
 
   function edgeKey(a, b) { return `${a.x},${a.y}→${b.x},${b.y}`; }
+
+  /* ── 官方几何底板：静态拼贴，只挂一次（不是加载指示器、不跑逐帧 Morph） ──
+     形状来自 MDC-Android 1.14.0 MaterialShapes.java 经实验田逐值导出，见 shapes.js */
+  function mountShapes() {
+    const bd = $('shape-backdrop');
+    [['COOKIE_9', 'bd-cookie9'], ['SOFT_BURST', 'bd-softburst'], ['CLAM_SHELL', 'bd-clamshell']]
+      .forEach(([id, cls]) => { const e = S.svg(id, cls); if (e) bd.appendChild(e); });
+    const badge = S.svg('COOKIE_4'); if (badge) $('streak-badge').appendChild(badge);
+    const win = S.svg('SOFT_BURST'); if (win) $('win-shape').appendChild(win);
+  }
 
   function render() {
     const el = $('board-inner');
@@ -79,7 +90,12 @@
       n.className = 'node';
       const isGoal = x === P.exit.x && y === P.exit.y;
       const visited = path.some(p => p.x === x && p.y === y);
-      if (isGoal) { n.classList.add('goal'); n.textContent = P.target; }
+      if (isGoal) {
+        n.classList.add('goal');
+        const gs = S.svg('CLAM_SHELL', 'goal-shape'); if (gs) n.appendChild(gs);
+        const gv = document.createElement('span'); gv.className = 'goal-value';
+        gv.textContent = P.target; n.appendChild(gv);
+      }
       else if (visited) n.classList.add('visited');
       if (hintCells.some(c => c.x === x && c.y === y)) n.style.outline = '2px solid var(--md-sys-color-primary)';
       n.style.left = pct(cx(x)); n.style.top = pct(cx(y));
@@ -90,7 +106,13 @@
     const t = document.createElement('div');
     t.className = 'token' + (won ? ' win' : '');
     t.id = 'token';
-    t.textContent = value;
+    /* 底板用官方 SQUARE 圆润方（与图标 D 的实心圆角方块同源）；
+       通关一次性切到 COOKIE_9，是状态切换而非加载动画 */
+    const ts = S.svg(won ? 'COOKIE_9' : 'SQUARE', 'token-shape');
+    if (ts) t.appendChild(ts);
+    const tv = document.createElement('span');
+    tv.className = 'token-value'; tv.textContent = value;
+    t.appendChild(tv);
     t.style.left = pct(cx(pos.x)); t.style.top = pct(cx(pos.y));
     el.appendChild(t);
 
@@ -237,6 +259,7 @@
   $('btn-reset').addEventListener('click', reset);
   $('btn-hint').addEventListener('click', hint);
 
+  mountShapes();
   $('day').textContent = dayLabel;
   drawStreak();
   render();

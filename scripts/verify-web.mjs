@@ -13,11 +13,11 @@ const ok = (name, cond, extra = '') => {
 };
 
 /* www 静态资产 */
-for (const f of ['index.html','style.css','maze.js','app.js','widget-bridge.js'])
+for (const f of ['index.html','style.css','shapes.js','maze.js','app.js','widget-bridge.js'])
   ok('www/' + f, existsSync(join(root, 'www', f)));
 const html = read('www/index.html');
-ok('index 依次加载 app.js 与 widget-bridge.js',
-  html.indexOf('app.js') < html.indexOf('widget-bridge.js'));
+ok('index 依次加载 shapes.js / app.js / widget-bridge.js',
+  html.indexOf('shapes.js') < html.indexOf('app.js') && html.indexOf('app.js') < html.indexOf('widget-bridge.js'));
 ok('无外链资源', !/(https?:)?\/\/[^\s"']+\.(js|css|woff2?)/.test(html));
 ok('单屏契约 viewport', html.includes('viewport-fit=cover'));
 
@@ -136,6 +136,30 @@ ok('Capacitor 默认 splash.png 全清',
 ok('versionCode/versionName 已递增（破厂商安装器图标缓存）',
    /versionCode\s+([2-9]|\d{2,})/.test(read('android/app/build.gradle')) &&
    read('android/app/build.gradle').includes('versionName "1.0.1"'));
+// 官方几何底板（MDC-Android 1.14.0 MaterialShapes.java，构建期导出）
+const shapes = read('www/shapes.js');
+const gen = read('scripts/gen-shapes.mjs');
+const shCss = read('www/style.css');
+ok('shapes.js 标注真源与导出方式',
+   shapes.includes('MaterialShapes.java') && shapes.includes('cubicsToSvgPath') && shapes.includes('MANIFEST'));
+ok('5 个形状均有 sha256 清单', (shapes.match(/"(SQUARE|COOKIE_9|SOFT_BURST|COOKIE_4|CLAM_SHELL)": "[a-f0-9]{64}"/g) || []).length === 5);
+ok('gen-shapes.mjs 支持 --check 防漂移', gen.includes("args.includes('--check')") && gen.includes('function check()'));
+ok('CI 校验几何底板导出未漂移', read('.github/workflows/build.yml').includes('gen-shapes.mjs --check'));
+ok('形状底板有独立浏览器专项', existsSync(join(root, 'scripts/verify-shapes.cjs')));
+ok('底板挂载点齐全', ['shape-backdrop','streak-badge','win-shape'].every(id => html.includes('id="' + id + '"')));
+ok('CSS 定义三色拼贴底板', ['.bd-cookie9','.bd-softburst','.bd-clamshell'].every(c => shCss.includes(c)));
+ok('CSS 定义 token / goal / badge 形状底板',
+   ['.token-shape','.goal-shape','.streak .badge','.win-shape'].every(c => shCss.includes(c)));
+ok('app.js 挂载 5 个形状（无零消费常量）',
+   ['COOKIE_9','SOFT_BURST','CLAM_SHELL','COOKIE_4','SQUARE'].every(id => read('www/app.js').includes("'" + id + "'")));
+ok('底板静态、不参与指针事件', shCss.includes('pointer-events: none') && shCss.includes('z-index: 0'));
+ok('明确排除形变加载指示器',
+   !/M3LoadingIndicator|LOADING_INDICATOR_SHAPES|getLoadingIndicatorMorphCubics|morphFraction/.test(shapes + read('www/app.js') + css));
+ok('底板仍走 M3 令牌（无烘焙色）',
+   shCss.includes('var(--md-sys-color-primary-container)') && shCss.includes('var(--md-sys-color-secondary-container)'));
+ok('shapes.js 同步进 APK 资产（android/.gitignore 忽略该目录，须强制跟踪）',
+   existsSync(join(root, 'android/app/src/main/assets/public/shapes.js')) &&
+   read('android/app/src/main/assets/public/shapes.js') === shapes);
 
 console.log(`\n  === ${pass} 项 / 失败 ${fail} ===`);
 process.exit(fail ? 1 : 0);

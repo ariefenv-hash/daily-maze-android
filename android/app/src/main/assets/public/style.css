@@ -2,7 +2,7 @@
  * 每日一盘 · 统一视觉规范（对齐 md3e-try 实验田组件）
  *
  * 本文件是「视觉规范」而非「组件移植」：把实验田里 AospRippleSurface、
- * MaterialButton、M3LoadingIndicator、md-sys-color 令牌、spring 手感、
+ * MaterialButton、MaterialShapes 官方几何底板、md-sys-color 令牌、spring 手感、
  * 折角 snackbar 的取值抽成一套纯 CSS 令牌，让零依赖静态页与实验田同语言。
  * 逐项来源与取舍见 VISUAL-SPEC.md。
  * ========================================================================== */
@@ -68,6 +68,9 @@
     --gate-mul: var(--gate-mul-dark); --gate-mul-on: var(--gate-mul-on-dark);
     --gate-div: var(--gate-div-dark); --gate-div-on: var(--gate-div-on-dark);
   }
+  /* 暗底上容器色本身更亮，底板降一档权重，保持「不抢棋盘」 */
+  .bd-cookie9 { opacity: .38; }
+  .bd-softburst { opacity: .26; }
 }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -106,7 +109,9 @@ body::before {
 .topbar { display: flex; align-items: center; justify-content: space-between; min-height: 30px; }
 .day { font-size: 13px; letter-spacing: .06em; color: var(--md-sys-color-on-surface-variant); }
 .streak { font-size: 12.5px; font-weight: 600; color: var(--md-sys-color-primary); display: flex; gap: 5px; align-items: center; }
-.streak .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.streak .badge { width: 14px; height: 14px; display: block; flex: none; }
+.streak .badge svg { width: 100%; height: 100%; display: block; }
+.streak .badge path { fill: currentColor; }
 
 /* ── 棋盘卡：M3E large shape + 状态层描边 ── */
 .board-wrap {
@@ -121,7 +126,20 @@ body::before {
   padding: 18px;
   box-shadow: 0 2px 6px rgba(0,0,0,.04), 0 12px 32px rgba(0,0,0,.06);
 }
-.board-inner { position: relative; width: 100%; height: 100%; }
+.board-inner { position: relative; z-index: 1; width: 100%; height: 100%; }
+
+/* ── 官方几何底板（MDC-Android 1.14.0 MaterialShapes.java）─────────────
+   5 个形状里的 3 个在这里做静态拼贴：形状本身是「底板」，不是加载指示器，
+   不跑 Morph 逐帧形变、不参与指针事件。path 由 scripts/gen-shapes.mjs
+   从实验田 materialShapes.ts 逐值导出到 www/shapes.js（sha256 锁定）。 */
+.shape-backdrop { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
+.shape-backdrop svg { position: absolute; display: block; }
+.bd-cookie9   { width: 76%; height: 76%; left: 12%; top: 12%;
+                fill: var(--md-sys-color-primary-container); opacity: .55; }
+.bd-softburst { width: 42%; height: 42%; right: -5%; top: -4%;
+                fill: var(--md-sys-color-secondary-container); opacity: .42; }
+.bd-clamshell { width: 40%; height: 40%; left: -4%; bottom: -3%;
+                fill: var(--md-sys-color-primary); opacity: .08; }
 
 /* 连边（虚线，沿用 V5.2） */
 .edge {
@@ -163,25 +181,33 @@ body::before {
 }
 .node.visited { background: color-mix(in srgb, var(--md-sys-color-secondary-container) 75%, transparent); color: var(--md-sys-color-on-secondary-container); }
 .node.goal {
-  background: transparent; border: 2px dashed var(--md-sys-color-outline);
+  background: transparent; border: 0;
   color: var(--md-sys-color-on-surface); font-weight: 800; font-size: 15px;
 }
-.node.goal.reached { border-style: solid; border-color: var(--md-sys-color-primary); }
+.node .goal-shape { position: absolute; inset: 0; width: 100%; height: 100%; }
+.node .goal-shape path { fill: none; stroke: var(--md-sys-color-outline);
+                         stroke-width: 3; stroke-dasharray: 4 4; }
+.node.goal.reached .goal-shape path { stroke: var(--md-sys-color-primary); stroke-dasharray: none; }
+.node .goal-value { position: relative; }
 
 /* 携带的值：主视觉，弹簧落位 */
 .token {
   position: absolute; z-index: 6; width: 46px; height: 46px;
-  border-radius: var(--shape-md);
-  background: var(--md-sys-color-primary); color: var(--md-sys-color-on-primary);
+  background: transparent; color: var(--md-sys-color-primary);
   display: grid; place-items: center;
   font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums;
-  box-shadow: 0 4px 12px color-mix(in srgb, var(--md-sys-color-primary) 35%, transparent);
+  filter: drop-shadow(0 4px 10px color-mix(in srgb, var(--md-sys-color-primary) 32%, transparent));
   transform: translate(-50%, -50%);
   transition: left var(--dur-long) var(--motion-spring), top var(--dur-long) var(--motion-spring),
-              background var(--dur-medium);
+              color var(--dur-medium), filter var(--dur-medium);
   pointer-events: none;
 }
-.token.win { background: #2E7D5B; color: #fff; }
+/* 形状底板：官方 SQUARE 圆润方（通关一次性切 COOKIE_9，非逐帧加载动画） */
+.token .token-shape { position: absolute; inset: 0; width: 100%; height: 100%; fill: currentColor; }
+.token .token-shape path { fill: inherit; }
+.token .token-value { position: relative; z-index: 1; color: var(--md-sys-color-on-primary); }
+.token.win { color: #2E7D5B; }
+.token.win .token-value { color: #fff; }
 
 /* ── 涟漪（实验田 AospRippleSurface 的 CSS 版） ── */
 .ripple-host { position: relative; overflow: hidden; }
@@ -245,6 +271,13 @@ body::before {
   opacity: 0; transition: opacity var(--dur-long);
 }
 .win-veil.show { opacity: 1; }
+/* 通关一次性形状浮现（SOFT_BURST 官方底板），不是加载指示器 */
+.win-veil .win-shape {
+  position: absolute; left: 50%; top: 45%; width: min(64vw, 300px); aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+}
+.win-veil .win-shape svg { width: 100%; height: 100%; display: block; }
+.win-veil .win-shape path { fill: color-mix(in srgb, var(--md-sys-color-primary) 13%, transparent); }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
