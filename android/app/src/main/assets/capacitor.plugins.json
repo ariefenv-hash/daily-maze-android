@@ -2,5 +2,9 @@
 	{
 		"pkg": "capacitor-daily-widget",
 		"classpath": "com.dailymaze.capacitor.DailyWidgetPlugin"
+	},
+	{
+		"pkg": "capacitor-material-you",
+		"classpath": "com.materialyou.capacitor.MaterialYouPlugin"
 	}
 ]

@@ -12,7 +12,7 @@
 | Web（`DailyMazeBridge.getPuzzle()`） | 已有的确定性每日盘面，零改动 |
 | `DailyWidgetPlugin`（Java） | 只把 `date/init/target/par` 写进 SharedPreferences 并广播刷新 |
 | `DailyWidgetProvider`（Java） | RemoteViews 渲染 4 个数字，点击打开宿主 WebView |
-| `capacitor-material-you`（已有插件） | 可选：给 widget 上系统动态色，把视觉规范延伸到桌面 |
+| `capacitor-material-you`（已接入） | 给 WebView 送系统 Monet 色板；widget 侧由 `values-v31/colors.xml` 引用 AOSP 系统色资源，把视觉规范延伸到桌面 |
 
 ## 硬边界（如实）
 

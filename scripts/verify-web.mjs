@@ -13,7 +13,7 @@ const ok = (name, cond, extra = '') => {
 };
 
 /* www 静态资产 */
-for (const f of ['index.html','style.css','shapes.js','maze.js','app.js','widget-bridge.js'])
+for (const f of ['index.html','style.css','shapes.js','maze.js','app.js','widget-bridge.js','theme-bridge.js'])
   ok('www/' + f, existsSync(join(root, 'www', f)));
 const html = read('www/index.html');
 ok('index 依次加载 shapes.js / app.js / widget-bridge.js',
@@ -42,11 +42,40 @@ ok('definitions 含 gates 字段', read('capacitor-daily-widget/src/definitions.
 
 /* Android 接线 */
 const capPlugins = JSON.parse(read('android/app/src/main/assets/capacitor.plugins.json'));
-ok('capacitor.plugins.json 注册 1 个插件', capPlugins.length === 1);
-ok('classpath 指向 DailyWidgetPlugin', capPlugins[0].classpath === 'com.dailymaze.capacitor.DailyWidgetPlugin');
+ok('capacitor.plugins.json 注册 2 个插件', capPlugins.length === 2);
+ok('classpath 指向 DailyWidgetPlugin', capPlugins.some(x => x.classpath === 'com.dailymaze.capacitor.DailyWidgetPlugin'));
+ok('classpath 指向 MaterialYouPlugin', capPlugins.some(x => x.classpath === 'com.materialyou.capacitor.MaterialYouPlugin'));
 ok('capacitor.settings.gradle include 插件', read('android/capacitor.settings.gradle').includes("':capacitor-daily-widget'"));
 ok('capacitor.build.gradle 依赖插件', read('android/app/capacitor.build.gradle').includes("project(':capacitor-daily-widget')"));
+ok('capacitor.settings.gradle include 动态色插件', read('android/capacitor.settings.gradle').includes("':capacitor-material-you'"));
+ok('capacitor.build.gradle 依赖动态色插件', read('android/app/capacitor.build.gradle').includes("project(':capacitor-material-you')"));
 ok('MainActivity 继承 BridgeActivity', read('android/app/src/main/java/com/dailymaze/app/MainActivity.java').includes('extends BridgeActivity'));
+/* 系统动态色穿透（原生 Monet → CSS 令牌） */
+const themeSrc = read('src/theme-bridge.ts');
+const themeJs = read('www/theme-bridge.js');
+const appGradle = read('android/app/build.gradle');
+const mainAct = read('android/app/src/main/java/com/dailymaze/app/MainActivity.java');
+const myPkg = JSON.parse(read('capacitor-material-you/package.json'));
+ok('本地插件包名为 capacitor-material-you', myPkg.name === 'capacitor-material-you' && existsSync(join(root, 'capacitor-material-you/dist/index.js')));
+ok('插件原生实现为 MaterialYouPlugin', read('capacitor-material-you/android/src/main/java/com/materialyou/capacitor/MaterialYouPlugin.java').includes('@CapacitorPlugin(name = "MaterialYou")'));
+ok('theme bridge 从本地插件包导入', themeSrc.includes("from 'capacitor-material-you'"));
+ok('theme bridge 先查 isAvailable', themeSrc.includes('isAvailable()'));
+ok('theme bridge 调 getSystemColors', themeJs.includes('getSystemColors'));
+ok('theme bridge 带原生超时兜底', themeSrc.includes('PROBE_TIMEOUT_MS') && themeSrc.includes('withTimeout'));
+ok('theme bridge 不 return Capacitor Proxy', themeSrc.includes('void e;') && !themeSrc.includes('return MaterialYou'));
+ok('theme bridge 只写 CSS 声明的角色', themeSrc.includes('CSS_ROLES') && themeSrc.includes("'onSurfaceVariant'") && !themeSrc.includes('surfaceContainerHighest'));
+ok('theme bridge 同步 meta theme-color', themeSrc.includes('theme-color'));
+ok('theme bridge 跟随系统深浅', themeSrc.includes("prefers-color-scheme: dark"));
+ok('theme bridge 回前台重取', themeSrc.includes("'visibilitychange'"));
+ok('index 在 style.css 之后加载 theme-bridge.js', html.indexOf('style.css') < html.indexOf('theme-bridge.js'));
+ok('静态基准色板仍是浏览器/Pages 兜底', read('www/style.css').includes('--md-sys-color-primary: #6750A4'));
+ok('宿主显式依赖 material 1.12.0', appGradle.includes('com.google.android.material:material:1.12.0'));
+ok('宿主 Activity 应用动态色覆盖层', mainAct.includes('DynamicColors.applyToActivityIfAvailable(this)'));
+ok('widget 浅色档引用 AOSP 系统色资源', read('capacitor-daily-widget/android/src/main/res/values-v31/colors.xml').includes('@android:color/system_neutral1_10'));
+ok('widget 暗色档引用 AOSP 系统色资源', read('capacitor-daily-widget/android/src/main/res/values-night-v31/colors.xml').includes('@android:color/system_neutral1_900'));
+ok('CI 校验动态色插件已注册', read('.github/workflows/build.yml').includes("grep -q 'MaterialYouPlugin'"));
+ok('CI 校验 theme-bridge.js 已入 APK 资产', read('.github/workflows/build.yml').includes('public/theme-bridge.js'));
+
 const manifest = read('capacitor-daily-widget/android/src/main/AndroidManifest.xml');
 ok('receiver 声明 APPWIDGET_UPDATE', manifest.includes('android.appwidget.action.APPWIDGET_UPDATE'));
 ok('receiver 声明 provider meta-data', manifest.includes('android.appwidget.provider'));

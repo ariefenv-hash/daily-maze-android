@@ -134,7 +134,7 @@ Capacitor `BridgeActivity` 不调用 `installSplashScreen()`。
 **生效条件（如实）**：设备 Android 13+、用户在系统设置里开启主题图标、且
 启动器支持该特性；三者缺一即回落到固定色版本。厂商实现差异不属本仓可控范围。
 效果模拟见 `docs/icon-proposals/图标_主题色模拟.png`（6 组动态色 + 固定色对照）。
-**桌面组件**跟随系统动态色是另一件事（需接 `capacitor-material-you`），本轮未做。
+**桌面组件**跟随系统动态色已一并接入，见下节。
 
 方案对照与取舍见 `docs/icon-proposals/图标方案说明.md`（六套方案 × 三种外壳的预览与生成脚本）。
 
@@ -184,3 +184,26 @@ verify:web（123 项）→ `tsc --noEmit` → `cap sync` → `git diff --exit-co
 - 未做签名 release 构建（debug APK 可直装，CI artifact 可直接下载）
 - 未在真机 / 模拟器上验证 AppWidget 的添加流程与拉伸手感；编译、尺寸档位逻辑与图标入包由 CI 保证
 - 字体 CDN、Google Fonts 外链：本页零外链，中文用系统字体回退栈
+
+
+## 系统动态色穿透（Monet → WebView → 桌面组件）
+
+此前 `style.css :root` 是烘焙的 M3 基准紫，原生层也不解析动态色，所以系统壁纸、
+类原生主题与单应用主题覆盖（ColorBlendr 的「强制执行每个应用主题」）都落不到
+界面上。现在按四层补齐，**静态页行为不变**：
+
+| 层 | 落地 |
+| --- | --- |
+| 原生插件 | `capacitor-material-you/` 本地包（`hybrid-app-plugin` 同源副本，含 `dist/` 编译产物），`cap sync` 注册 `MaterialYouPlugin`；`DynamicColors.wrapContextIfAvailable` 解析 31 个 MD3 角色，浅深两套一次返回 |
+| 宿主主题 | `MainActivity.onCreate` 调 `DynamicColors.applyToActivityIfAvailable(this)`，让系统/单应用动态色 overlay 落到宿主 Activity；`app/build.gradle` 显式依赖 material 1.12.0 |
+| Web 接线 | `src/theme-bridge.ts` → `www/theme-bridge.js`，`isAvailable()` → `getSystemColors()` → 把 10 个 CSS 角色写成 inline 变量、同步 `meta[theme-color]` 与 `color-scheme`；系统深浅切换从缓存两套重绘，回前台重取覆盖改壁纸/改主题 |
+| 桌面组件 | `values-v31` / `values-night-v31` 的 `colors.xml` 引用 AOSP 系统色资源（`@android:color/system_*`），低版本回落原静态色 |
+
+降级如实：`source !== 'monet'`（含 8.1–11 的壁纸种子）、插件未注册、原生调用超时
+（2500ms）、非 Capacitor 环境，一律保留静态基准色板，不伪称系统动态色，也不弹错。
+`registerPlugin` 的 thenable Proxy 只活在局部变量，绝不作为 async 返回值；theme bridge
+用 `--alias:@capacitor/core=./node_modules/@capacitor/core` 固定到宿主 7.6.11，
+避免把插件 devDependency 里的 core 8 打包进来。
+
+CI 断言覆盖：插件注册 `MaterialYouPlugin`、`theme-bridge.js` 入 APK 资产且含
+`getSystemColors`、`verify:web` 的 146 项自检、以及 `cap sync` 后零漂移。

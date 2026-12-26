@@ -13,8 +13,10 @@ outline-variant` 同一套角色名与取值族。
 - 明暗由 `@media (prefers-color-scheme: dark)` 切换，**不写第二套组件**
 - `color-scheme: light dark` 同步驱动原生控件（滚动条、选择高亮）
 - 派生面用 `color-mix(in srgb, ...)` 实时算，不烘焙第三套色值
-- 可选延伸：接 `hybrid-app-plugin/capacitor-material-you` 的 `getSystemColors()`，
-  把系统 Monet 角色覆盖到这套变量上，桌面与 Web 同色
+- 已落地（动态色穿透）：接 `hybrid-app-plugin/capacitor-material-you` 的
+  `getSystemColors()`，由 `src/theme-bridge.ts` 把系统 Monet 角色写成 inline
+  `--md-sys-color-*`（优先级高于暗色媒体查询），只覆盖本文件声明的 10 个角色；
+  运算门语义色保留原有辨识配色，静态值留作浏览器 / Pages / 旧设备兜底
 
 **取舍**：实验田的完整 token 表来自 MDC/AOSP 逐值取证，本页只保留当前 UI 真正用到的 12 个角色。
 没用到的不复制（全量核查后 0 个零消费令牌），避免"规范很全、页面很轻"变成"规范很全、页面也很重"。

@@ -5,16 +5,18 @@
   "description": "每日一盘 · 运算门迷宫（Android 桌面组件混合开发版）",
   "license": "Apache-2.0",
   "scripts": {
-    "build:bridge": "esbuild src/widget-bridge.ts --bundle --format=iife --target=es2020 --main-fields=source,module,main --outfile=www/widget-bridge.js",
+    "build:bridge": "esbuild src/widget-bridge.ts --bundle --format=iife --target=es2020 --main-fields=source,module,main --outfile=www/widget-bridge.js && esbuild src/theme-bridge.ts --bundle --format=iife --target=es2020 --main-fields=source,module,main --alias:@capacitor/core=./node_modules/@capacitor/core --outfile=www/theme-bridge.js",
     "verify:bridge": "npm run build:bridge && git diff --exit-code -- www/widget-bridge.js",
     "verify:web": "node scripts/verify-web.mjs",
     "sync": "cap sync android",
-    "build:apk": "npm run sync && cd android && ./gradlew assembleDebug --no-daemon"
+    "build:apk": "npm run sync && cd android && ./gradlew assembleDebug --no-daemon",
+    "verify:theme": "npm run build:bridge && git diff --exit-code -- www/theme-bridge.js"
   },
   "dependencies": {
     "@capacitor/android": "7.6.11",
     "@capacitor/core": "7.6.11",
-    "capacitor-daily-widget": "file:./capacitor-daily-widget"
+    "capacitor-daily-widget": "file:./capacitor-daily-widget",
+    "capacitor-material-you": "file:./capacitor-material-you"
   },
   "devDependencies": {
     "@capacitor/cli": "7.6.11",

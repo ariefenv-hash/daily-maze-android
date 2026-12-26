@@ -61,11 +61,14 @@ jobs:
       - name: Verify web assets copied into APK
         run: |
           test -f android/app/src/main/assets/public/widget-bridge.js
+          test -f android/app/src/main/assets/public/theme-bridge.js
           test -f android/app/src/main/assets/public/index.html
           test -f android/app/src/main/assets/public/shapes.js
           grep -q 'DailyMazeShapes' android/app/src/main/assets/public/shapes.js
           test -f android/app/src/main/assets/capacitor.plugins.json
           grep -q 'DailyWidgetPlugin' android/app/src/main/assets/capacitor.plugins.json
+          grep -q 'MaterialYouPlugin' android/app/src/main/assets/capacitor.plugins.json
+          grep -q 'getSystemColors' android/app/src/main/assets/public/theme-bridge.js
 
       - name: Verify version bump (breaks OEM installer icon cache)
         run: |

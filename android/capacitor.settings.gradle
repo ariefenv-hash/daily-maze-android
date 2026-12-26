@@ -4,3 +4,6 @@ project(':capacitor-android').projectDir = new File('../node_modules/@capacitor/
 
 include ':capacitor-daily-widget'
 project(':capacitor-daily-widget').projectDir = new File('../capacitor-daily-widget/android')
+
+include ':capacitor-material-you'
+project(':capacitor-material-you').projectDir = new File('../capacitor-material-you/android')

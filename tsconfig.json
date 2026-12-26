@@ -14,11 +14,15 @@
     "paths": {
       "capacitor-daily-widget": [
         "capacitor-daily-widget/src/index.ts"
+      ],
+      "capacitor-material-you": [
+        "capacitor-material-you/src/index.ts"
       ]
     }
   },
   "include": [
     "src/**/*.ts",
-    "capacitor-daily-widget/src/**/*.ts"
+    "capacitor-daily-widget/src/**/*.ts",
+    "capacitor-material-you/src/**/*.ts"
   ]
 }
