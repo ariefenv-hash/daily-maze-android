@@ -120,11 +120,18 @@ public class DailyWidgetProvider extends AppWidgetProvider {
         return 1;
     }
 
-    /** 点击整卡打开宿主；FLAG_IMMUTABLE 为 Android 12+ 要求。任何失败都不影响卡片渲染。 */
+    /** 点击整卡打开宿主；FLAG_IMMUTABLE 为 Android 12+ 要求。任何失败都不影响卡片渲染。
+     *  点击锚点保持 widget_root（28dp 圆角整卡），AOSP13 RemoteViews.getLaunchOptions()
+     *  会把这张卡的屏幕 bounds 写进 Intent.getSourceBounds()，供 Launcher 的
+     *  FloatingIconView / RemoteAnimationAdapter 作展开起点。
+     *  CLEAR_TASK 让这次点击重建 task 与窗口，而不是把后台既有 singleTask 热启动拉前台
+     *  （热启动不建立新的 RemoteTransition，会退化成系统默认的中心动画）。
+     *  代价是 WebView 重载，若真机上出现重载感，回退这一行即可。 */
     private static void attachOpenIntent(Context ctx, RemoteViews v, int rootId) {
         try {
             Intent open = ctx.getPackageManager().getLaunchIntentForPackage(ctx.getPackageName());
             if (open == null) return;
+            open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
             PendingIntent pi = PendingIntent.getActivity(ctx, 0, open,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
             v.setOnClickPendingIntent(rootId, pi);

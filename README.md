@@ -69,7 +69,7 @@ Web 端 `DailyWidgetWeb` 静默返回 `scheduled:false`，所以 GitHub Pages �
 
 1. **静态白名单门禁（唯一能拦这类失败的层）**：分隔线改用 `LinearLayout`；
    两份布局剥注释后只允许 AOSP 白名单标签，禁止 `<View`、自定义 style、
-   `@string`、保命布局里的任何资源引用。`verify:web` 182 项与 CI 里嵌入的
+   `@string`、保命布局里的任何资源引用。`verify:web` 187 项与 CI 里嵌入的
    标签级 python 校验双向锁死，`<View>` 或非白名单控件再也加不回来。
 2. **`initialLayout` 指向绝对最小的 `widget_minimal.xml`**：只含 `LinearLayout` +
    `TextView`、零自定义资源，作为「RemoteViews 可用之前」的第一张卡，
@@ -187,13 +187,16 @@ windowBackground 提取图案放进圆形遮罩——这就是「打开时的图
 
 ```xml
 <item name="windowSplashScreenBackground">@color/ic_launcher_background</item>
-<item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_monochrome</item>
+<item name="windowSplashScreenAnimatedIcon">@color/ic_launcher_background</item>
 <item name="android:background">@color/ic_launcher_background</item>
 ```
 
-遮罩现在取刚做的**单色层 alpha 掩膜**，跟随设备动态色，与主题图标同源；
-`android:background` 只作 API<31 的纯色兜底。不设 `postSplashScreenTheme`：
-Capacitor `BridgeActivity` 不调用 `installSplashScreen()`。
+早期版本这里指向 `@mipmap/ic_launcher_monochrome`，让起始窗口在**屏幕中心**
+画单色层图标并淡入收束；这正是点桌面组件时「从中间出来、回中间去」的直接来源，
+会把 Launcher 注入的卡片展开动画盖掉。现在图标与背景同取一套色，起始窗口是整片
+纯色，仍沿用原有昼夜两套色，无写死色值、无渐变；`android:background` 只作
+API<31 的纯色兜底。不设 `postSplashScreenTheme`：Capacitor `BridgeActivity`
+不调用 `installSplashScreen()`。
 
 **厂商侧推断（非本仓可控）**：`versionCode` 原为 1、`versionName` 原为 `"1.0"`，
 从首版至今未变；同包名 + 同版本号反复覆盖安装时，MIUI 安装器
@@ -235,7 +238,7 @@ Capacitor `BridgeActivity` 不调用 `installSplashScreen()`。
 ```bash
 npm ci
 npm run build:bridge      # Web → 原生接线脚本
-npm run verify:web        # 182 项静态接线自检
+npm run verify:web        # 187 项静态接线自检
 npx cap sync android      # 复制 www + 生成插件注册
 cd android && ./gradlew assembleDebug
 ```
@@ -245,7 +248,7 @@ cd android && ./gradlew assembleDebug
 ## CI
 
 `.github/workflows/build.yml`：Node 22 + JDK 21 → `npm ci` → build:bridge →
-verify:web（123 项）→ `tsc --noEmit` → `cap sync` → `git diff --exit-code` 卡生成物漂移
+verify:web（187 项）→ `tsc --noEmit` → `cap sync` → `git diff --exit-code` 卡生成物漂移
 → 图标可复跑校验 → 校验资产入包 → `assembleDebug` → **图标入 APK 断言** →
 上传 APK artifact（名 `daily-maze-debug-apk`）→ 官方 Pages 三件套部署 `www/`。
 
@@ -288,4 +291,43 @@ verify:web（123 项）→ `tsc --noEmit` → `cap sync` → `git diff --exit-co
 避免把插件 devDependency 里的 core 8 打包进来。
 
 CI 断言覆盖：插件注册 `MaterialYouPlugin`、`theme-bridge.js` 入 APK 资产且含
-`getSystemColors`、`verify:web` 的 146 项自检、以及 `cap sync` 后零漂移。
+`getSystemColors`、`verify:web` 的 187 项自检、以及 `cap sync` 后零漂移。
+
+## 桌面组件点击动画（Android 13「从哪来回哪去」）
+
+真机上同机部分小组件点开时能从卡片位置展开、返回时缩回原处，本仓却是
+「从中间出来、回中间去」。按 `aosp-mirror/platform_frameworks_base` 的
+`android-13.0.0_r1` 原文逐行核对：
+
+- `RemoteViews.setOnClickPendingIntent()` 只包一层 `RemoteResponse.fromPendingIntent()`；
+  默认 handler 走 `startPendingIntent(view, pi, response.getLaunchOptions(view))`。
+- `getLaunchOptions()` 把 `RemoteViews.getSourceBounds(view)`（被点击 view 的屏幕矩形）
+  写进 `Intent.getSourceBounds()`，其余一律 `ActivityOptions.makeBasic()` +
+  `FLAG_ACTIVITY_NEW_TASK`；`config_overrideRemoteViewsActivityTransition` 为 `false`，
+  没调 `addSharedElement` 也不走 `createSharedElementActivityOptions()`。
+  旧版本默认的 `makeScaleUpAnimation` 在 13 已被换成 `makeBasic()`。
+- 「从哪来回哪去」属于官方《实现同步应用转换》那套：由 Launcher/SystemUI 用
+  `ActivityOptions.makeRemoteAnimation` / `RemoteAnimationAdapter` 注册，
+  Launcher3 的 `QuickstepTransitionManager` 用 `FloatingIconView` 取
+  `launcherIconBounds` 算图标/卡片 → 全屏窗口的缩放位移。这套 options 由**启动方**
+  构造，widget provider 指定不了。
+
+真机录屏三帧证明「圆角白卡从桌面浮出、收起回桌面」的形态存在，且**整张圆角卡
+本身就能作源**，不是必须小图标锚点。因此本轮不动点击锚点（仍挂 `widget_root`，
+28dp 圆角卡形态），也不加 `addSharedElement`（`BridgeActivity` 无对应
+`transitionName`），只收掉两处会盖掉 host 注入的东西：
+
+| 改动 | 意图 |
+| --- | --- |
+| `windowSplashScreenAnimatedIcon` 从 `@mipmap/ic_launcher_monochrome` 改为 `@color/ic_launcher_background`（与背景同源） | 起始窗口是整片纯色，不再有居中应用图标的淡入/收束抢戏；沿用昼夜两套色，无写死色值、无渐变 |
+| `attachOpenIntent()` 的 Intent 加 `FLAG_ACTIVITY_NEW_TASK \| FLAG_ACTIVITY_CLEAR_TASK` | 每次点 widget 重建 task 与窗口，而不是把后台既有 `singleTask` 拉前台；热启动不建立新的 `RemoteTransition`，最容易退化成系统默认中心动画 |
+
+`launchMode` 保持 Capacitor 模板的 `singleTask` 不动（评估过 `singleTop`／默认：
+前者仍复用栈顶、不解决热启动，后者会让 WebView 多实例）。`verify:web` 与 CI
+各加了 5 条源码门禁锁住这条链路，并禁止 provider 侧自造
+`makeRemoteAnimation` / `addSharedElement` / `makeScaleUpAnimation`。
+
+**这是试验项，需真机复核**：`CLEAR_TASK` 的代价是 WebView 重载，若真机上出现
+重载感或闪一下，回退 `attachOpenIntent()` 里这一行即可；主题纯色改动可独立保留。
+最终是否播「卡片展开 → 缩回」仍取决于该启动器是否为这次启动注入
+`RemoteTransition`，厂商实现不公开，本仓只能保证不覆盖它。
