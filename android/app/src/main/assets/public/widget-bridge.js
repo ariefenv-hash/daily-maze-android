@@ -524,9 +524,10 @@
   });
 
   // src/widget-bridge.ts
-  async function safe(fn) {
+  function safe(fn) {
     try {
-      await fn();
+      const p = fn();
+      if (p && typeof p.catch === "function") p.catch(() => void 0);
     } catch (e) {
       void e;
     }
@@ -541,11 +542,12 @@
     if (!bridge) return;
     safe(() => DailyWidget.updateProgress(bridge.getProgress()));
   }
-  async function wire() {
+  var wired = false;
+  function wire() {
+    if (wired) return;
     const bridge = window.DailyMazeBridge;
     if (!bridge) return;
-    await safe(() => DailyWidget.updatePuzzle(bridge.getPuzzle()));
-    pushProgress();
+    wired = true;
     window.addEventListener("dailymaze:state", pushProgress);
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "visible") {
@@ -553,6 +555,8 @@
         pushProgress();
       }
     });
+    pushPuzzle();
+    pushProgress();
   }
   if (document.readyState === "complete") wire();
   else window.addEventListener("load", wire);

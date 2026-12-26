@@ -12,6 +12,10 @@
  * 用户添加组件时只能拿到空盘面。现在无论组件是否已添加都落盘，
  * 写盘本身没有副作用；添加时 onUpdate 能立刻读到真实盘面，
  * 即便还没落盘，initialLayout 也以完整的空状态骨架兜底。
+ *
+ * 健壮性口径：**监听先注册、落盘 fire-and-forget、wire 幂等**。
+ * 不 await 任何插件调用的结果 —— Capacitor 桥若在个别 ROM 上永久 pending，
+ * 旧写法会把 wire() 卡在 await 处，导致状态监听根本没机会注册。
  */
 import { DailyWidget } from 'capacitor-daily-widget';
 import type { DailyWidgetPuzzle, DailyWidgetProgress } from 'capacitor-daily-widget';
@@ -26,8 +30,11 @@ declare global {
 }
 
 /* 原生桥不可用时静默降级：不弹 toast、不写 console.error、不影响解谜 */
-async function safe(fn: () => Promise<unknown>) {
-  try { await fn(); } catch (e) { void e; }
+function safe(fn: () => Promise<unknown>) {
+  try {
+    const p = fn();
+    if (p && typeof p.catch === 'function') p.catch(() => void 0);
+  } catch (e) { void e; }
 }
 
 function pushPuzzle() {
@@ -42,22 +49,26 @@ function pushProgress() {
   safe(() => DailyWidget.updateProgress(bridge.getProgress()));
 }
 
-async function wire() {
+let wired = false;
+
+function wire() {
+  if (wired) return;
   const bridge = window.DailyMazeBridge;
   if (!bridge) return;                       // 页面还没就绪，不该发生
+  wired = true;
 
-  // 无条件落盘 + 注册监听，不查 isAvailable、不提前 return
-  await safe(() => DailyWidget.updatePuzzle(bridge.getPuzzle()));
-  pushProgress();
-
-  // app.js 的 render() 是状态唯一汇聚点；回到前台再补一次，覆盖跨日与后台通关
+  // 监听与落盘结果完全解耦，先注册，避免任何 Promise 阻塞后续同步链路
   window.addEventListener('dailymaze:state', pushProgress);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {
-      pushPuzzle();
+      pushPuzzle();                        // 回前台补推，覆盖跨日与后台通关
       pushProgress();
     }
   });
+
+  // 无条件落盘，不 await、不查 isAvailable
+  pushPuzzle();
+  pushProgress();
 }
 
 if (document.readyState === 'complete') wire();

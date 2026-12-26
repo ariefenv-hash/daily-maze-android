@@ -20,9 +20,16 @@
   24 个运算门不上桌面。想画完整盘面必须走 Glance/Compose 或系统 `RemoteViews` 的有限控件集，
   那已经不是「小组件」而是第二套 UI 实现，与本轮「简洁」的目标相悖。
 - `updatePeriodMillis=86400000` 只是**请求**，系统可推迟；所以插件里额外发了一次主动广播，
-  `onEnabled` / `onUpdate` / 拉伸回调与 `ACTION_REFRESH` 全部收敛到 `paintAll()`。
+  `onEnabled` / `onUpdate` / 拉伸回调与 `ACTION_REFRESH` 全部收敛到逐 id 隔离的
+  `paintSafely()`。
 - 添加组件时系统可能只渲染 `initialLayout`、不立刻发 `APPWIDGET_UPDATE`，所以该布局的默认值
   就是完整的空状态骨架（`? → ?` + 「打开应用生成今日一盘」），不含假盘面数字。
+- **三条防线**：① 跨包布局只用框架控件/属性/颜色资源/字面量，不引用自定义 style 与
+  `@string`；② 主布局构建或提交抛异常时 `paintFallback()` 降级到
+  `res/layout/widget_minimal.xml`（零自定义资源引用的保命布局）；③ 全入口
+  `catch (Throwable)`，逐 id 隔离，异常绝不逃逸到接收器（OEM 桌面正是据此判加载失败）。
+- 插件每个 `@PluginMethod` 以单一 `call.resolve()` 收口，原生异常转 `scheduled:false`，
+  不让 Capacitor 的 Promise 永久 pending。
 - 桌面组件**不产生新玩法**：点开就回到同一张盘，仍是每日一题、一个动词。
 - 编译由仓库根的 GitHub Actions（`assembleDebug`）验证；本地开发时 `npm run build:apk` 复跑。
 - `capacitor.plugins.json` 由 `cap sync` 生成，Capacitor 7 的 `PluginManager` 自动注册，
@@ -56,9 +63,12 @@ Web 端 `DailyWidgetWeb` 静默返回 `scheduled:false`，所以纯静态 Pages 
   `widget_extra` 概况区块可见性。
 - **概况**：`updateProgress()` 接收 Web 侧 `getProgress()` 的快照，显示盘面尺寸、
   运算门数、种子、连胜、步数、当前值、通关状态。
-- **字体穿透**：`values/styles.xml` 的 `@style/WidgetText` 只用系统 `sans` + `sp`，
+- **字体穿透**：`values/styles.xml` 的 `@style/WidgetText` 语义（`sans` / `ellipsize=end` /
+  `maxLines=1`）已等价摊平到每个 `TextView`，布局不再引用自定义 style；字号一律 `sp`，
   跟随厂商主题字体与系统字号。
 - **应用图标**：由仓库根 `scripts/gen-launcher-icons.py` 生成，CI 断言已打进 APK。
 - **入包断言**：CI 的 `Verify app widget packaged in APK` 校验合并后 manifest 的 receiver、
-  `res/xml/daily_widget_info.xml` / `res/layout/daily_widget.xml` / `widget_bg.xml`、
-  dex 内两个类、APK 侧插件注册与 `widget-bridge.js`，防止「源码修好了 APK 里还是旧实现」。
+  `res/xml/daily_widget_info.xml` / `res/layout/daily_widget.xml` /
+  `res/layout/widget_minimal.xml` / `widget_bg.xml`、dex 内两个类、APK 侧插件注册与
+  `widget-bridge.js`，并有源码侧反向门禁（禁止 `previewLayout`、布局自定义 style、
+  保命布局的资源引用被加回），防止「源码修好了 APK 里还是旧实现」。

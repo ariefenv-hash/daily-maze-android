@@ -111,18 +111,33 @@ ok('空状态文案有字符串资源', read('capacitor-daily-widget/android/src
 const lay = read('capacitor-daily-widget/android/src/main/res/layout/daily_widget.xml');
 ok('扩展概况区块存在', ['widget_extra','widget_meta','widget_progress'].every(x => lay.includes('android:id="@+id/'+x+'"')));
 ok('概况默认隐藏', lay.includes('android:visibility="gone"'));
-ok('所有 TextView 走统一 style', (lay.match(/style="@style\/WidgetText"/g) || []).length === 7);
-ok('单行省略防裁字', lay.includes('@style/WidgetText') && read('capacitor-daily-widget/android/src/main/res/values/styles.xml').includes('android:ellipsize">end'));
+ok('布局不引用自定义 style（OEM host 无 theme 会解析失败）', !lay.includes('style="@style/'));
+ok('布局不引用 @string（少一层跨包字符串解析）', !lay.includes('="@string/'));
+ok('7 个 TextView 属性等价摊平',
+  (lay.match(/android:fontFamily="sans"/g) || []).length === 7 &&
+  (lay.match(/android:ellipsize="end"/g) || []).length === 7 &&
+  (lay.match(/android:maxLines="1"/g) || []).length === 7);
 const sty = read('capacitor-daily-widget/android/src/main/res/values/styles.xml');
-ok('系统字体穿透 sans', sty.includes('<item name="android:fontFamily">sans</item>'));
+ok('style 规范仍存档 sans / ellipsize / maxLines',
+  ['android:fontFamily">sans','android:ellipsize">end','android:maxLines">1'].every(x => sty.includes(x)));
 ok('不锁自定义字体', !/<item[^>]*>@font\//.test(sty) && !lay.includes('@font/'));
 ok('字号一律 sp', !lay.includes('android:textSize="\d+dp"'));
 ok('initialLayout 是诚实空状态（无假盘面数字）',
   lay.includes('android:text="?"') && !lay.includes('android:text="5"') && !lay.includes('android:text="40"'));
-ok('空状态提示走资源', lay.includes('android:text="@string/widget_empty"'));
+ok('空状态提示是字面量', lay.includes('android:text="打开应用生成今日一盘"'));
+const fb = read('capacitor-daily-widget/android/src/main/res/layout/widget_minimal.xml');
+ok('保命布局存在且是最小 RemoteViews', fb.includes('widget_minimal_root') && fb.includes('widget_minimal_text'));
+ok('保命布局零自定义资源引用',
+  !/@style\/|@string\/|@color\/|@drawable\//.test(fb) && fb.includes('每日一盘 · 打开应用生成今日一盘'));
 const prov = read('capacitor-daily-widget/android/src/main/java/com/dailymaze/capacitor/DailyWidgetProvider.java');
+ok('Provider 全入口 catch Throwable 收口', (prov.match(/catch \(Throwable/g) || []).length >= 8);
+ok('逐 id 隔离 paintSafely', prov.includes('private void paintSafely(') && prov.includes('paintFallback(ctx, mgr, id)'));
+ok('保命布局被真正引用', prov.includes('R.layout.widget_minimal') && prov.includes('R.id.widget_minimal_root'));
+ok('options Bundle 判空', prov.includes('if (o == null) return 1;'));
+ok('PendingIntent 构建异常隔离', prov.includes('private static void attachOpenIntent(') && prov.includes('FLAG_IMMUTABLE'));
 ok('onEnabled 立刻重绘', prov.includes('public void onEnabled(') && prov.includes('paintAll(ctx)'));
-ok('paintAll 收敛 ENABLED 与自定义刷新', prov.includes('private void paintAll(') && prov.includes('ACTION_APPWIDGET_ENABLED'));
+ok('paintAll 只由自定义刷新触发（ENABLED 走 onEnabled，不重复提交）',
+  prov.includes('private void paintAll(') && prov.includes('ACTION_REFRESH.equals(action)') && !prov.includes('ACTION_APPWIDGET_ENABLED.equals(action)'));
 ok('UPDATE 不在 onReceive 重复提交 RemoteViews', !prov.includes('ACTION_APPWIDGET_UPDATE.equals(action)'));
 ok('Provider 空状态文案走资源', prov.includes('R.string.widget_empty'));
 ok('onAppWidgetOptionsChanged 重绘', prov.includes('onAppWidgetOptionsChanged'));
@@ -131,6 +146,12 @@ ok('动态字号用 sp', prov.includes('COMPLEX_UNIT_SP') && prov.includes('setT
 ok('概况区块按档位显隐', prov.includes('setViewVisibility'));
 ok('Provider 消费进度字段', ['steps','value','streak','won'].every(x => prov.includes('"'+x+'"')));
 const plg = read('capacitor-daily-widget/android/src/main/java/com/dailymaze/capacitor/DailyWidgetPlugin.java');
+ok('Plugin 异常收口不逃逸', (plg.match(/catch \(Throwable/g) || []).length >= 4);
+ok('Plugin 单一 resolve 出口', plg.includes('private static void finish(') && (plg.match(/call\.resolve\(r\)/g) || []).length === 2);
+ok('Plugin 广播失败不影响写盘', plg.includes('private static void broadcastRefresh('));
+ok('bridge 监听优先且 fire-and-forget', !bridge.includes('await safe(') && bridge.indexOf('addEventListener') < bridge.indexOf('pushPuzzle();\n  pushProgress();'));
+ok('bridge wire 幂等', bridge.includes('let wired = false;') && bridge.includes('if (wired) return;'));
+ok('bridge Promise 异常静默吞掉', bridge.includes('p.catch('));
 ok('Plugin 暴露 updateProgress', plg.includes('public void updateProgress'));
 ok('Plugin 存门数', plg.includes('"gates"'));
 ok('definitions 含 Progress 接口', read('capacitor-daily-widget/src/definitions.ts').includes('DailyWidgetProgress'));

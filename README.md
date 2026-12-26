@@ -41,9 +41,32 @@ Web 端 `DailyWidgetWeb` 静默返回 `scheduled:false`，所以 GitHub Pages �
 3. 卡片的完整骨架由 `initialLayout`（`daily_widget.xml` 的诚实空状态：`? → ?`
    与「打开应用生成今日一盘」）负责，系统只要渲染布局就有一张卡，不需要先开 App；
 4. `DailyWidgetProvider` 把 `onEnabled` / `onUpdate` / 拉伸回调 / 主动广播
-   全部收敛到 `paintAll()`，并对 `APPWIDGET_ENABLED` 显式兜底（`UPDATE` 由 `super`
-   分发，不重复提交 RemoteViews），覆盖部分 OEM 启动器只发启用广播、或把广播
-   推迟合并的情况。
+   全部收敛到逐 id 的 `paintSafely()`；`APPWIDGET_ENABLED` 由 `super` 分发到
+   `onEnabled`，`UPDATE` 由 `super` 分发到 `onUpdate`，自定义 `ACTION_REFRESH`
+   走 `paintAll()`，各入口不重复提交 RemoteViews。
+5. 桥接层**监听先注册、落盘 fire-and-forget、`wire()` 幂等**：不 `await` 任何插件
+   调用结果，避免 Capacitor 桥在个别 ROM 上永久 pending 时把监听注册卡住；
+   插件侧每个方法以单一 `call.resolve()` 收口，异常转成 `scheduled:false` 返回。
+
+### 三条防线（健壮性收口）
+
+小组件卡片由三条互相独立的防线保证，**任何一条单独失效都不会让桌面变成
+「载入窗口小部件时出现问题」**：
+
+1. **标准跨包布局**：`initialLayout` 走 API 3 起所有第三方 widget 的公共路径；
+   该布局只用框架原生控件、`android:` 框架属性、应用颜色资源与字面量文本，
+   刻意不引用 `@style/WidgetText`（自定义 style 需要宿主 Context 有正确 theme，
+   `CONTEXT_RESTRICTED` 下可能解析失败）与 `@string/*`，把 OEM 差异面压到最小。
+2. **保命布局**：新增 `res/layout/widget_minimal.xml`，零自定义资源引用（连
+   `@color` / `@drawable` 都不用）、单行字面量文本。主布局构建或提交抛异常时，
+   `paintFallback()` 自动改用它，桌面上始终有一张卡。
+3. **异常绝不逃逸**：`DailyWidgetProvider` 全入口 `catch (Throwable)`，逐 id 隔离，
+   `getAppWidgetOptions` Bundle 判空，`PendingIntent` 构建单独隔离；
+   `DailyWidgetPlugin` 的写盘 / 广播 / resolve 也都各自收口。OEM 桌面判定
+   「加载失败」的依据正是接收器崩了，这条链现在没有可逃逸的异常出口。
+
+`verify:web` 174 项与 CI 的源码门禁把这些约束锁成反向断言（禁止再把
+`previewLayout`、自定义 style、保命布局里的资源引用加回来）。
 
 ### previewLayout 已撤掉（真机回归）
 
@@ -85,10 +108,12 @@ Web 端 `DailyWidgetWeb` 静默返回 `scheduled:false`，所以 GitHub Pages �
 
 ### 系统字体穿透
 
-`@style/WidgetText` 只引用系统默认 `sans` family，不设 `@font/` 自定义字体、
-不设 `android:typeface` 字面值；字号一律 **sp**，动态字号也用 `COMPLEX_UNIT_SP`。
-厂商主题商店换字体时覆盖的就是系统默认字体族，RemoteViews 的 TextView 随之换字，
-同时跟随系统字体大小设置，与 Web 侧的系统字体回退栈保持同一套视觉语言。
+`@style/WidgetText` 的三项语义（`fontFamily=sans` / `ellipsize=end` / `maxLines=1`）
+已**等价摊平**到布局的每个 `TextView`：`daily_widget.xml` 不再引用自定义 style，
+避免启动器宿主用受限 Context 跨包 inflate 时解析 style 失败。`values/styles.xml`
+仍作为规范存档保留。不设 `@font/` 自定义字体、不设 `android:typeface` 字面值；
+字号一律 **sp**，动态字号也用 `COMPLEX_UNIT_SP`，厂商主题字体与系统字号设置照常穿透，
+与 Web 侧的字体回退栈保持同一套视觉语言。
 
 ### 应用图标
 
@@ -214,10 +239,12 @@ verify:web（123 项）→ `tsc --noEmit` → `cap sync` → `git diff --exit-co
 - 桌面组件是极简重绘版，不是 WebView 投影；不产生第二套玩法
 - 未做签名 release 构建（debug APK 可直装，CI artifact 可直接下载）
 - 真机（ColorOS 系）已复现并修复一次「载入窗口小部件时出现问题」：根因是 `previewLayout`
-  被 OEM host 跨包 inflate，已撤掉；拉伸手感与添加流程仍无模拟器/真机完整实证
-- 部分 OEM 启动器对小组件 picker 的扫描口径不公开，去掉超屏 `maxResize*`、撤掉
-  `previewLayout`、补 `onEnabled` 兜底是按 AOSP `AppWidgetProviderInfo` 语义做的兼容性
-  收口，不能保证覆盖所有厂商实现
+  被 OEM host 跨包 inflate，已撤掉；此后又补齐三条防线与最小资源面，但拉伸手感、
+  点击整卡回宿主、保命布局在真机上被触发的样子仍无模拟器/真机完整实证
+- 部分 OEM 启动器对小组件 picker 的扫描口径与 `RemoteViews.apply()` 实现不公开，
+  去掉超屏 `maxResize*`、撤 `previewLayout`、补 `onEnabled` 兜底与三条防线是按
+  AOSP `AppWidgetProviderInfo` / `RemoteViews` 语义做的兼容性收口，不能保证覆盖
+  所有厂商私有实现
 - 字体 CDN、Google Fonts 外链：本页零外链，中文用系统字体回退栈
 
 

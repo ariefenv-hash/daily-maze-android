@@ -141,6 +141,15 @@ jobs:
         run: |
           # 0) 源码侧门禁：previewLayout 会让部分 OEM host 跨包 inflate 失败并报「载入窗口小部件时出现问题」
           ! grep -q 'android:previewLayout=' capacitor-daily-widget/android/src/main/res/xml/daily_widget_info.xml
+          LAY=capacitor-daily-widget/android/src/main/res/layout/daily_widget.xml
+          ! grep -q 'style="@style/' "$LAY"
+          ! grep -q '="@string/' "$LAY"
+          # 保命布局不许被加回自定义资源引用
+          ! grep -Eq '@style/|@string/|@color/|@drawable/' capacitor-daily-widget/android/src/main/res/layout/widget_minimal.xml
+          grep -q 'private void paintSafely(' capacitor-daily-widget/android/src/main/java/com/dailymaze/capacitor/DailyWidgetProvider.java
+          grep -q 'R.layout.widget_minimal' capacitor-daily-widget/android/src/main/java/com/dailymaze/capacitor/DailyWidgetProvider.java
+          grep -q 'private static void finish(' capacitor-daily-widget/android/src/main/java/com/dailymaze/capacitor/DailyWidgetPlugin.java
+          echo "  源码门禁：最小资源面 + 异常隔离 + 保命布局"
           APK=android/app/build/outputs/apk/debug/app-debug.apk
           # 1) 合并后的 AndroidManifest.xml（二进制 AXML，string pool 去 NUL 再匹配）
           unzip -p "$APK" AndroidManifest.xml > /tmp/apk-manifest.xml
@@ -150,8 +159,8 @@ jobs:
               assert k in d, 'APK manifest 缺 ' + k.decode()
           print('  receiver 已合并进 APK')
           "
-          # 2) 组件资源三件套入包
-          for F in res/xml/daily_widget_info.xml res/layout/daily_widget.xml res/drawable/widget_bg.xml; do
+          # 2) 组件资源四件套入包（含零自定义资源的保命布局）
+          for F in res/xml/daily_widget_info.xml res/layout/daily_widget.xml res/layout/widget_minimal.xml res/drawable/widget_bg.xml; do
             unzip -Z1 "$APK" | grep -qx "$F" || { echo "::error::APK 缺少 $F"; exit 1; }
           done
           # 3) 插件与 Provider 两个类真进 dex

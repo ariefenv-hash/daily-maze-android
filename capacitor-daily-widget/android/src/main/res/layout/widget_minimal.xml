@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  保命布局：**零应用自定义资源引用**（除 @+id 这一标准 id 路径）。
+  当主布局 daily_widget.xml 在任何 OEM host 上 inflate / apply 失败时，
+  DailyWidgetProvider.paintFallback() 改用这份 RemoteViews 提交，
+  保证桌面上始终有一张能显示的卡片，而不是「载入窗口小部件时出现问题」。
+
+  约束（不要再往这里加东西）：
+  - 只用框架原生控件与 android: 框架属性，文本一律字面量
+  - 不用 @style / @string / @color / @drawable，不依赖宿主 Context 的 theme
+  - 不设 textColor / background，文本色继承 AppWidgetHostView 的默认主题
+  - 只用 TextView 与 LinearLayout（RemoteViews 白名单最稳的两个）
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_minimal_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:gravity="center">
+
+  <TextView android:id="@+id/widget_minimal_text"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:gravity="center"
+      android:fontFamily="sans"
+      android:ellipsize="end"
+      android:maxLines="2"
+      android:textSize="14sp"
+      android:text="每日一盘 · 打开应用生成今日一盘" />
+</LinearLayout>

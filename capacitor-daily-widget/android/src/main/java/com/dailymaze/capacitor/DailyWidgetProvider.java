@@ -6,10 +6,15 @@
  * 自由调整：onAppWidgetOptionsChanged 在用户拉伸时回调，按 options 的 dp 尺寸
  * 分紧凑 / 标准 / 扩展三档，动态改字号与附加概况区块的可见性，避免裁字。
  *
- * 立刻呈现口径：组件添加时卡片的完整骨架由 initialLayout（= daily_widget.xml 的
- * 空状态默认值）负责，系统只要渲染布局就有一张卡；真实数据由本类 paint() 从
- * SharedPreferences 写入。因此这里把所有可能收到广播的入口都收敛到 paintAll()，
- * 不依赖「必须先打开过 App」或「系统一定会发 APPWIDGET_UPDATE」。
+ * 【健壮性口径 · 根本解决】小组件卡片由三条互相独立的防线保证：
+ *   1. initialLayout（API 3 起所有第三方 widget 的标准跨包路径）负责「添加即有卡」；
+ *      该布局只用框架控件、框架属性与应用颜色资源，不引用自定义 style / 字符串。
+ *   2. 本类的每次重绘都走 paintSafely()：**逐 id 隔离**，主布局构建/提交失败时
+ *      自动降级到 widget_minimal.xml（零自定义资源引用的保命布局）。
+ *   3. 所有 AppWidgetProvider 入口与 onReceive 都以 catch (Throwable) 收口，
+ *      异常绝不逃逸到广播接收器 —— OEM 桌面正是靠「接收器崩了」来判定加载失败。
+ * 依赖数据只来自 SharedPreferences，不依赖 App 是否打开过、也不依赖
+ * getAppWidgetIds() 的上报结果（后者在部分系统上会延迟或为空）。
  */
 package com.dailymaze.capacitor;
 
@@ -30,44 +35,64 @@ public class DailyWidgetProvider extends AppWidgetProvider {
     /** 首个组件被添加：立刻重绘，不等 updatePeriodMillis，也不等宿主 App 启动。 */
     @Override
     public void onEnabled(Context ctx) {
-        paintAll(ctx);
+        try { paintAll(ctx); } catch (Throwable t) { /* 不让异常逃逸到接收器 */ }
     }
 
     @Override
     public void onUpdate(Context ctx, AppWidgetManager mgr, int[] ids) {
-        for (int id : ids) paint(ctx, mgr, id);
+        try {
+            if (ids == null) return;
+            for (int id : ids) paintSafely(ctx, mgr, id);
+        } catch (Throwable t) { /* 不让异常逃逸到接收器 */ }
     }
 
     /** Android 12+ 拉伸/缩小时回调；旧版本由 launcher 重新发 APPWIDGET_UPDATE 兜底。 */
     @Override
     public void onAppWidgetOptionsChanged(Context ctx, AppWidgetManager mgr, int id, Bundle newOptions) {
-        paint(ctx, mgr, id);
+        try { paintSafely(ctx, mgr, id); } catch (Throwable t) { /* 同上 */ }
     }
 
     @Override
     public void onReceive(Context ctx, Intent intent) {
-        super.onReceive(ctx, intent);
+        // super 会分发到 onEnabled / onUpdate / onAppWidgetOptionsChanged，
+        // 那些回调内部已各自隔离异常；这里再收口一次，杜绝厂商 host 的
+        // 私有广播或畸形 Intent 把异常抛回桌面进程。
+        try {
+            super.onReceive(ctx, intent);
+        } catch (Throwable t) { /* 系统分发失败也不能让接收器崩 */ }
+
         String action = intent == null ? null : intent.getAction();
-        if (DailyWidgetPlugin.ACTION_REFRESH.equals(action)
-                || AppWidgetManager.ACTION_APPWIDGET_ENABLED.equals(action)) {
-            // 显式兜底：部分 OEM 启动器只发 ENABLED 不发 UPDATE，或把广播推迟、
-            // 合并上报。UPDATE 已由 super 分发到 onUpdate，这里不重复提交
-            // RemoteViews，减少一次跨进程重绘，也降低定制 host 出错概率。
-            paintAll(ctx);
+        // 只处理自定义刷新：ENABLED 已由 super → onEnabled → paintAll 处理，
+        // UPDATE 已由 super → onUpdate 处理，这里不重复提交 RemoteViews。
+        if (DailyWidgetPlugin.ACTION_REFRESH.equals(action)) {
+            try { paintAll(ctx); } catch (Throwable t) { /* 同上 */ }
         }
     }
 
     /** 读当前已添加的组件 id 并逐个重绘；没有组件时静默返回，不构成接线闸门。 */
     private void paintAll(Context ctx) {
-        AppWidgetManager mgr = AppWidgetManager.getInstance(ctx);
-        int[] ids = mgr.getAppWidgetIds(new ComponentName(ctx, DailyWidgetProvider.class));
-        if (ids.length == 0) return;
-        for (int id : ids) paint(ctx, mgr, id);
+        try {
+            AppWidgetManager mgr = AppWidgetManager.getInstance(ctx);
+            int[] ids = mgr.getAppWidgetIds(new ComponentName(ctx, DailyWidgetProvider.class));
+            if (ids == null || ids.length == 0) return;
+            for (int id : ids) paintSafely(ctx, mgr, id);
+        } catch (Throwable t) { /* getAppWidgetIds 在个别 ROM 上可能抛异常 */ }
+    }
+
+    /** 单个 id 的失败不波及其他 id，也不波及其他广播。 */
+    private void paintSafely(Context ctx, AppWidgetManager mgr, int id) {
+        try {
+            paint(ctx, mgr, id);
+        } catch (Throwable t) {
+            try { paintFallback(ctx, mgr, id); } catch (Throwable t2) { /* 保命布局也失败则静默 */ }
+        }
     }
 
     /** 三档：紧凑只留日期 + 数字 + par；标准加概况；扩展再放大主数字。 */
     private static int tier(AppWidgetManager mgr, int id) {
-        Bundle o = mgr.getAppWidgetOptions(id);
+        Bundle o = null;
+        try { o = mgr.getAppWidgetOptions(id); } catch (Throwable t) { return 1; }
+        if (o == null) return 1;
         int minW = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 110);
         int maxW = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, minW);
         int minH = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110);
@@ -79,6 +104,18 @@ public class DailyWidgetProvider extends AppWidgetProvider {
         return 1;
     }
 
+    /** 点击整卡打开宿主；FLAG_IMMUTABLE 为 Android 12+ 要求。任何失败都不影响卡片渲染。 */
+    private static void attachOpenIntent(Context ctx, RemoteViews v, int rootId) {
+        try {
+            Intent open = ctx.getPackageManager().getLaunchIntentForPackage(ctx.getPackageName());
+            if (open == null) return;
+            PendingIntent pi = PendingIntent.getActivity(ctx, 0, open,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            v.setOnClickPendingIntent(rootId, pi);
+        } catch (Throwable t) { /* 个别 ROM 的 PackageManager / PendingIntent 可能抛异常 */ }
+    }
+
+    /** 主路径：读共享盘面，按档位写 RemoteViews 并提交。异常由 paintSafely 捕获。 */
     private void paint(Context ctx, AppWidgetManager mgr, int id) {
         SharedPreferences p = ctx.getSharedPreferences(DailyWidgetPlugin.PREFS, Context.MODE_PRIVATE);
         RemoteViews v = new RemoteViews(ctx.getPackageName(), R.layout.daily_widget);
@@ -112,13 +149,14 @@ public class DailyWidgetProvider extends AppWidgetProvider {
             v.setTextViewText(R.id.widget_progress, prog);
         }
 
-        // 点击整卡打开宿主；FLAG_IMMUTABLE 为 Android 12+ 要求
-        Intent open = ctx.getPackageManager().getLaunchIntentForPackage(ctx.getPackageName());
-        if (open != null) {
-            PendingIntent pi = PendingIntent.getActivity(ctx, 0, open,
-                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-            v.setOnClickPendingIntent(R.id.widget_root, pi);
-        }
+        attachOpenIntent(ctx, v, R.id.widget_root);
+        mgr.updateAppWidget(id, v);
+    }
+
+    /** 保命路径：零自定义资源引用，只显示一行字面量文本并挂上点击。 */
+    private void paintFallback(Context ctx, AppWidgetManager mgr, int id) {
+        RemoteViews v = new RemoteViews(ctx.getPackageName(), R.layout.widget_minimal);
+        attachOpenIntent(ctx, v, R.id.widget_minimal_root);
         mgr.updateAppWidget(id, v);
     }
 }

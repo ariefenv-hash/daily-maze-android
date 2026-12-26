@@ -2,13 +2,21 @@
 <!--
   RemoteViews 只支持有限的原生控件：桌面组件是「原生重绘的极简版」，不是 WebView 投影。
   单一布局 + setViewVisibility / setTextViewTextSize 做三档自适应，
-  避免不同档位维护多份颜色与字体口径。所有文本走 @style/WidgetText 跟随系统字体。
+  避免不同档位维护多份颜色与字体口径。
 
-  initialLayout / previewLayout 都指向本文件，所以默认值必须是**诚实的空状态骨架**：
+  initialLayout / previewLayout 都曾指向本文件，所以默认值必须是**诚实的空状态骨架**：
   部分 OEM 启动器添加组件时只渲染 initialLayout、不立即发 APPWIDGET_UPDATE，
   系统 widget picker 的预览也直接渲染这一份。不能再放 5→40 这类假盘面数字，
   否则用户在没打开过 App 时会看到一组像是真实盘面的占位值。
   真实数据只由 DailyWidgetProvider.paint() 从 SharedPreferences 写入。
+
+  【健壮性口径】本布局是**跨进程 inflate** 的（启动器宿主加载本应用资源），
+  所以只依赖：框架原生控件 + android: 框架属性 + @color/@drawable 应用资源 +
+  字面量文本。刻意不引用 @style/WidgetText（自定义 style 需要宿主 Context 有
+  正确 theme，CONTEXT_RESTRICTED 下可能解析失败）与 @string/*（少一层跨包
+  字符串解析）。原 style 的三项语义已等价摊平到每个 TextView：
+  fontFamily=sans / ellipsize=end / maxLines=1，字号一律 sp 跟随系统设置。
+  若本布局在任何 OEM 上仍 inflate 失败，Provider 会降级到 widget_minimal.xml。
 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
@@ -19,27 +27,33 @@
     android:padding="14dp"
     android:background="@drawable/widget_bg">
 
-  <TextView android:id="@+id/widget_date" style="@style/WidgetText"
+  <TextView android:id="@+id/widget_date"
       android:layout_width="match_parent" android:layout_height="wrap_content"
+      android:fontFamily="sans" android:ellipsize="end" android:maxLines="1"
       android:textSize="11sp" android:alpha="0.65" android:textColor="@color/widget_text" android:text="—" />
 
   <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
       android:orientation="horizontal" android:gravity="center_vertical"
       android:layout_marginTop="6dp">
-    <TextView android:id="@+id/widget_init" style="@style/WidgetText"
+    <TextView android:id="@+id/widget_init"
         android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:fontFamily="sans" android:ellipsize="end" android:maxLines="1"
         android:textSize="24sp" android:textStyle="bold" android:textColor="@color/widget_accent" android:text="?" />
-    <TextView style="@style/WidgetText"
+    <TextView
         android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:fontFamily="sans" android:ellipsize="end" android:maxLines="1"
         android:textSize="16sp" android:paddingLeft="8dp" android:paddingRight="8dp" android:textColor="@color/widget_text" android:text="→" />
-    <TextView android:id="@+id/widget_target" style="@style/WidgetText"
+    <TextView android:id="@+id/widget_target"
         android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:fontFamily="sans" android:ellipsize="end" android:maxLines="1"
         android:textSize="24sp" android:textStyle="bold" android:textColor="@color/widget_accent" android:text="?" />
   </LinearLayout>
 
-  <TextView android:id="@+id/widget_par" style="@style/WidgetText"
+  <TextView android:id="@+id/widget_par"
       android:layout_width="match_parent" android:layout_height="wrap_content"
-      android:textSize="11sp" android:alpha="0.65" android:layout_marginTop="4dp" android:textColor="@color/widget_text" android:text="@string/widget_empty" />
+      android:fontFamily="sans" android:ellipsize="end" android:maxLines="1"
+      android:textSize="11sp" android:alpha="0.65" android:layout_marginTop="4dp"
+      android:textColor="@color/widget_text" android:text="打开应用生成今日一盘" />
 
   <!-- 扩展档概况：紧凑档隐藏，标准/扩展档由 Provider 填值 -->
   <LinearLayout android:id="@+id/widget_extra"
@@ -48,12 +62,14 @@
       android:layout_marginTop="8dp">
     <View android:layout_width="match_parent" android:layout_height="1dp"
         android:background="@color/widget_stroke" android:alpha="0.55" />
-    <TextView android:id="@+id/widget_meta" style="@style/WidgetText"
+    <TextView android:id="@+id/widget_meta"
         android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:fontFamily="sans" android:ellipsize="end" android:maxLines="1"
         android:layout_marginTop="8dp" android:textSize="11sp" android:alpha="0.8"
         android:textColor="@color/widget_text" android:text="—" />
-    <TextView android:id="@+id/widget_progress" style="@style/WidgetText"
+    <TextView android:id="@+id/widget_progress"
         android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:fontFamily="sans" android:ellipsize="end" android:maxLines="1"
         android:layout_marginTop="3dp" android:textSize="11sp" android:textStyle="bold"
         android:textColor="@color/widget_accent" android:text="—" />
   </LinearLayout>
