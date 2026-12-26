@@ -38,8 +38,9 @@ Web 端 `DailyWidgetWeb` 静默返回 `scheduled:false`，所以 GitHub Pages �
 
 1. **App 一启动就无条件落盘**当日盘面与进度，写盘没有副作用；
 2. `dailymaze:state` 与回前台监听**无条件注册**，不再在闸门之后；
-3. 卡片的完整骨架由 `initialLayout`（`daily_widget.xml` 的诚实空状态：`? → ?`
-   与「打开应用生成今日一盘」）负责，系统只要渲染布局就有一张卡，不需要先开 App；
+3. `initialLayout` 指向绝对最小的 `widget_minimal.xml`，系统只要渲染布局就有一张
+   空状态卡，不需要先开 App；随后 `onUpdate` 提交白名单化的 `daily_widget.xml`
+   替换成完整卡片（`? → ?` 与「打开应用生成今日一盘」）；
 4. `DailyWidgetProvider` 把 `onEnabled` / `onUpdate` / 拉伸回调 / 主动广播
    全部收敛到逐 id 的 `paintSafely()`；`APPWIDGET_ENABLED` 由 `super` 分发到
    `onEnabled`，`UPDATE` 由 `super` 分发到 `onUpdate`，自定义 `ACTION_REFRESH`
@@ -48,36 +49,51 @@ Web 端 `DailyWidgetWeb` 静默返回 `scheduled:false`，所以 GitHub Pages �
    调用结果，避免 Capacitor 桥在个别 ROM 上永久 pending 时把监听注册卡住；
    插件侧每个方法以单一 `call.resolve()` 收口，异常转成 `scheduled:false` 返回。
 
-### 三条防线（健壮性收口）
+### 真根因：跨进程 inflate 的白名单（零上下文复核后返工）
 
-小组件卡片由三条互相独立的防线保证，**任何一条单独失效都不会让桌面变成
-「载入窗口小部件时出现问题」**：
+此前几轮一直把「载入窗口小部件时出现问题」归因于 `previewLayout`，并宣称
+`paintFallback()` 能在加载失败时降级到保命布局 —— **这两条都不成立**。真正的必崩点
+是 `daily_widget.xml` 里那条 1dp 分隔线用了 `<View>`：
 
-1. **标准跨包布局**：`initialLayout` 走 API 3 起所有第三方 widget 的公共路径；
-   该布局只用框架原生控件、`android:` 框架属性、应用颜色资源与字面量文本，
-   刻意不引用 `@style/WidgetText`（自定义 style 需要宿主 Context 有正确 theme，
-   `CONTEXT_RESTRICTED` 下可能解析失败）与 `@string/*`，把 OEM 差异面压到最小。
-2. **保命布局**：新增 `res/layout/widget_minimal.xml`，零自定义资源引用（连
-   `@color` / `@drawable` 都不用）、单行字面量文本。主布局构建或提交抛异常时，
-   `paintFallback()` 自动改用它，桌面上始终有一张卡。
-3. **异常绝不逃逸**：`DailyWidgetProvider` 全入口 `catch (Throwable)`，逐 id 隔离，
-   `getAppWidgetOptions` Bundle 判空，`PendingIntent` 构建单独隔离；
-   `DailyWidgetPlugin` 的写盘 / 广播 / resolve 也都各自收口。OEM 桌面判定
-   「加载失败」的依据正是接收器崩了，这条链现在没有可逃逸的异常出口。
+- AOSP `RemoteViews.onLoadClass()` 通过 `LayoutInflater.Filter` 校验每个节点，
+  只放行带 `@RemoteViews.RemoteView` 注解的具体类（`LinearLayout` / `FrameLayout` /
+  `TextView` / `ImageView` …），**`android.view.View` 基类没有该注解**；
+  父容器设 `gone` 也没用，`LayoutInflater` 仍会实例化全部子节点，直接抛
+  `Class not allowed to be inflated android.view.View`。
+- 更关键：`new RemoteViews()` 在 App 进程只记录布局 ID 与操作队列，
+  `updateAppWidget()` 经 Binder 提交，真正的 `inflate()` 发生在**启动器进程**。
+  所以 `paintSafely()` 的 `try/catch` 抓不到这个 `InflateException`，
+  `paintFallback()` 根本没机会执行 —— 任何运行期降级都救不了布局本身非法。
 
-`verify:web` 174 项与 CI 的源码门禁把这些约束锁成反向断言（禁止再把
-`previewLayout`、自定义 style、保命布局里的资源引用加回来）。
+按真源收口后的结构：
+
+1. **静态白名单门禁（唯一能拦这类失败的层）**：分隔线改用 `LinearLayout`；
+   两份布局剥注释后只允许 AOSP 白名单标签，禁止 `<View`、自定义 style、
+   `@string`、保命布局里的任何资源引用。`verify:web` 182 项与 CI 里嵌入的
+   标签级 python 校验双向锁死，`<View>` 或非白名单控件再也加不回来。
+2. **`initialLayout` 指向绝对最小的 `widget_minimal.xml`**：只含 `LinearLayout` +
+   `TextView`、零自定义资源，作为「RemoteViews 可用之前」的第一张卡，
+   把添加瞬间的失败面压到理论最低；随后 `onUpdate` 提交已白名单化的主布局。
+3. **本进程异常各自收口**：`DailyWidgetProvider` 全入口 `catch (Throwable)`、
+   逐 id 隔离、Bundle 判空、`PendingIntent` 单独隔离；`paintFallback()` 保留但
+   **只兜本 App 进程的构建/提交异常**（如 Binder 失败），不在文档里夸大其作用范围。
+4. **写盘后同步直调刷新**：`DailyWidgetPlugin.refreshWidget()` 直接调
+   `DailyWidgetProvider.refreshNow(ctx)`，不再依赖厂商是否放行自发广播；
+   `sendBroadcast` 降为兼容兜底。
 
 ### previewLayout 已撤掉（真机回归）
 
 曾加过 `android:previewLayout="@layout/daily_widget"` 想让 picker 直接预览真实卡片，
 结果 ColorOS 桌面报「载入窗口小部件时出现问题」。该属性是 API 31 才加入的可缩放预览，
 由**启动器宿主跨应用 inflate 本应用的布局资源**；部分 OEM host 用自身 Context 解析
-资源 ID，会抛 `ResourcesNotFoundException`，占位卡就变成加载失败提示。`initialLayout`
-是 API 3 起所有第三方 widget 都走的标准跨包路径，OEM 必然有正确处理，所以卡片本身
-不受影响。按 AOSP `AppWidgetProviderInfo` 语义：`previewLayout` 优先于 `previewImage`，
-两者都不提供时 picker 回退到应用图标。现保持最小声明，并在 `verify:web` 与 CI 加了
-反向门禁，防止以后再加回来。
+资源 ID，会抛 `ResourcesNotFoundException`。按 AOSP `AppWidgetProviderInfo` 语义：
+`previewLayout` 优先于 `previewImage`，两者都不提供时 picker 回退到应用图标，
+现保持最小声明并加了反向门禁。
+
+**但要诚实更正归因**：撤掉它只是移除了一处叠加风险，当时那张报错卡的**必崩根因**
+其实是主布局的 `<View>` 分隔线（见上一节）。`previewLayout` 与 `initialLayout` 都曾
+指向同一份非法布局，所以撤掉预览属性后桌面依旧加载失败 —— 这也是前几轮反复打补丁
+却没根治的原因。
 
 ## 桌面组件长什么样
 
@@ -89,7 +105,8 @@ Web 端 `DailyWidgetWeb` 静默返回 `scheduled:false`，所以 GitHub Pages �
 
 **硬边界**：RemoteViews 不能跑 WebView / JS / CSS，也不支持任意自定义 View，
 所以桌面只能是「原生重绘的极简版」；`updatePeriodMillis` 只是请求、系统可推迟，
-因此插件额外发一次主动广播。完整说明见 `capacitor-daily-widget/README.md`。
+因此插件写盘后同步直调 `refreshNow()` 刷新，广播仅作兼容兜底。完整说明见
+`capacitor-daily-widget/README.md`。
 
 ### 自由调整与概况
 
@@ -218,7 +235,7 @@ Capacitor `BridgeActivity` 不调用 `installSplashScreen()`。
 ```bash
 npm ci
 npm run build:bridge      # Web → 原生接线脚本
-npm run verify:web        # 123 项静态接线自检
+npm run verify:web        # 182 项静态接线自检
 npx cap sync android      # 复制 www + 生成插件注册
 cd android && ./gradlew assembleDebug
 ```
@@ -238,13 +255,16 @@ verify:web（123 项）→ `tsc --noEmit` → `cap sync` → `git diff --exit-co
 
 - 桌面组件是极简重绘版，不是 WebView 投影；不产生第二套玩法
 - 未做签名 release 构建（debug APK 可直装，CI artifact 可直接下载）
-- 真机（ColorOS 系）已复现并修复一次「载入窗口小部件时出现问题」：根因是 `previewLayout`
-  被 OEM host 跨包 inflate，已撤掉；此后又补齐三条防线与最小资源面，但拉伸手感、
-  点击整卡回宿主、保命布局在真机上被触发的样子仍无模拟器/真机完整实证
+- 真机（ColorOS 系）复现的「载入窗口小部件时出现问题」，经零上下文复核定位到
+  `<View>` 分隔线违反 AOSP `RemoteViews` 白名单，已改为 `LinearLayout` 并加静态门禁；
+  但拉伸手感、点击整卡回宿主、`widget_minimal.xml` 作为 initialLayout 在真机上的
+  实际呈现仍无模拟器/真机完整实证
+- 跨进程 `InflateException` 无法被 App 进程捕获，这是机制限制：运行期降级只能兜
+  本进程异常，布局合法性只能靠编译期门禁保证。此前文档把它们混为一谈，已更正
 - 部分 OEM 启动器对小组件 picker 的扫描口径与 `RemoteViews.apply()` 实现不公开，
-  去掉超屏 `maxResize*`、撤 `previewLayout`、补 `onEnabled` 兜底与三条防线是按
-  AOSP `AppWidgetProviderInfo` / `RemoteViews` 语义做的兼容性收口，不能保证覆盖
-  所有厂商私有实现
+  去掉超屏 `maxResize*`、撤 `previewLayout`、白名单化布局、同步直调刷新是按
+  AOSP `AppWidgetProviderInfo` / `RemoteViews` 语义做的收口，不能保证覆盖所有
+  厂商私有实现
 - 字体 CDN、Google Fonts 外链：本页零外链，中文用系统字体回退栈
 
 

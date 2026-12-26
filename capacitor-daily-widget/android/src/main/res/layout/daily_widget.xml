@@ -10,13 +10,20 @@
   否则用户在没打开过 App 时会看到一组像是真实盘面的占位值。
   真实数据只由 DailyWidgetProvider.paint() 从 SharedPreferences 写入。
 
-  【健壮性口径】本布局是**跨进程 inflate** 的（启动器宿主加载本应用资源），
-  所以只依赖：框架原生控件 + android: 框架属性 + @color/@drawable 应用资源 +
-  字面量文本。刻意不引用 @style/WidgetText（自定义 style 需要宿主 Context 有
-  正确 theme，CONTEXT_RESTRICTED 下可能解析失败）与 @string/*（少一层跨包
-  字符串解析）。原 style 的三项语义已等价摊平到每个 TextView：
+  【健壮性口径 · 真根因修复】本布局是**跨进程 inflate** 的（启动器宿主加载
+  本应用资源），AOSP RemoteViews 通过 LayoutInflater.Filter 校验每个节点的
+  @RemoteViews.RemoteView 注解，白名单只含 LinearLayout / FrameLayout /
+  TextView / ImageView 等具体类，**android.view.View 基类不在其中**。原第 63 行
+  的 <View> 分隔线因此必抛 InflateException，宿主直接显示「载入窗口小部件时
+  出现问题」；且该异常发生在 launcher 进程，App 进程的 try/catch 抓不到，
+  所以任何运行期「保命布局降级」都拦不住它 —— 唯一可靠解法是布局本身合法。
+
+  现在只依赖：白名单内的框架控件 + android: 框架属性 + @color/@drawable
+  应用资源 + 字面量文本。刻意不引用 @style/WidgetText（自定义 style 需要宿主
+  Context 有正确 theme，CONTEXT_RESTRICTED 下可能解析失败）与 @string/*
+  （少一层跨包字符串解析）。原 style 的三项语义已等价摊平到每个 TextView：
   fontFamily=sans / ellipsize=end / maxLines=1，字号一律 sp 跟随系统设置。
-  若本布局在任何 OEM 上仍 inflate 失败，Provider 会降级到 widget_minimal.xml。
+  白名单门禁同时落在 verify:web 与 CI，禁止再把 <View> 或非白名单控件加回来。
 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
@@ -60,7 +67,12 @@
       android:layout_width="match_parent" android:layout_height="wrap_content"
       android:orientation="vertical" android:visibility="gone"
       android:layout_marginTop="8dp">
-    <View android:layout_width="match_parent" android:layout_height="1dp"
+    <!-- 分隔符只能用 @RemoteViews.RemoteView 白名单控件：
+         android.view.View 基类没有该注解，AOSP RemoteViews.onLoadClass 的
+         LayoutInflater.Filter 会直接抛 "Class not allowed to be inflated"。
+         即便父容器 gone，LayoutInflater 仍会实例化全部子节点，必崩。 -->
+    <LinearLayout android:layout_width="match_parent" android:layout_height="1dp"
+        android:orientation="horizontal"
         android:background="@color/widget_stroke" android:alpha="0.55" />
     <TextView android:id="@+id/widget_meta"
         android:layout_width="match_parent" android:layout_height="wrap_content"

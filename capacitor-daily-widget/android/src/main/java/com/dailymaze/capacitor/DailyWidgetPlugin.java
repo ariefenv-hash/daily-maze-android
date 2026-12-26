@@ -36,8 +36,14 @@ public class DailyWidgetPlugin extends Plugin {
         } catch (Throwable t) { /* 桥接已断，无可挽回，但不能抛回接收器 */ }
     }
 
-    /** 主动触发一次刷新，不依赖 updatePeriodMillis（系统可推迟）。失败不影响写盘结果。 */
-    private static void broadcastRefresh(Context ctx) {
+    /**
+     * 写盘后刷新卡片。主路径是**同步直调** DailyWidgetProvider.refreshNow()，
+     * 不经 sendBroadcast —— 部分国产 ROM 会延迟、合并或拦截应用自发广播，
+     * 导致首帧迟迟不刷。广播只作为兼容兜底保留，两者失败都不影响写盘结果。
+     */
+    private static void refreshWidget(Context ctx) {
+        try { DailyWidgetProvider.refreshNow(ctx); }
+        catch (Throwable t) { /* 不让异常回传给桥接层 */ }
         try {
             Intent i = new Intent(ACTION_REFRESH);
             i.setComponent(new ComponentName(ctx, DailyWidgetProvider.class));
@@ -60,7 +66,7 @@ public class DailyWidgetPlugin extends Plugin {
             e.putInt("gates", call.getArray("gates", new JSArray()).length());
             e.apply();
             ok = true;
-            broadcastRefresh(ctx);
+            refreshWidget(ctx);
         } catch (Throwable t) { ok = false; }
         finish(call, ok);
     }
@@ -78,7 +84,7 @@ public class DailyWidgetPlugin extends Plugin {
             e.putBoolean("won", Boolean.TRUE.equals(call.getBoolean("won", false)));
             e.apply();
             ok = true;
-            broadcastRefresh(ctx);
+            refreshWidget(ctx);
         } catch (Throwable t) { ok = false; }
         finish(call, ok);
     }

@@ -4,18 +4,24 @@
   minResize* 与 resizeMode 把缩放区间放开到 1×1 起。
   实际档位由 DailyWidgetProvider.onAppWidgetOptionsChanged 按 options 判定。
 
-  兼容性口径（真机 ColorOS 反馈「载入窗口小部件时出现问题」后的收口）：
+  兼容性口径（真机 ColorOS「载入窗口小部件时出现问题」追溯后的最终收口）：
+  - **initialLayout 指向 widget_minimal.xml**：AOSP 定义它是「RemoteViews 可用
+    之前显示的布局」，由启动器宿主跨进程 inflate。用零自定义资源引用、只含
+    LinearLayout + TextView 的绝对最小布局，把这一步的失败面压到理论最低；
+    随后 onUpdate 提交已白名单化的 daily_widget.xml 替换成完整卡片。
+    这一步是真正的双保险：即使主布局日后被误改坏，添加瞬间仍有卡。
+  - **不声明 previewLayout**：该属性是 API 31 才加入的可缩放预览，由启动器宿主
+    跨应用 inflate 本应用的布局资源；部分 OEM host 用自身 Context 解析资源 ID，
+    会抛 ResourcesNotFoundException，桌面直接显示加载失败占位。AOSP 规定
+    previewLayout 优先于 previewImage、且未提供 previewImage 时回退到应用图标，
+    因此这里保持最小声明，让 picker 用 app icon 作预览。
   - 不写死 maxResizeWidth / maxResizeHeight：原先 500dp×400dp 超出常见手机屏幕，
     某些 OEM picker 会在扫描阶段据此判定组件无效而直接过滤掉。不声明时系统按
     OPTION_APPWIDGET_MAX_* 的实际可容纳尺寸给值，拉伸上限仍由启动器决定。
-  - **不声明 previewLayout**：该属性是 API 31 才加入的可缩放预览，由启动器宿主
-    跨应用 inflate 本应用的布局资源；部分 OEM host 用自身 Context 解析资源 ID，
-    会抛 ResourcesNotFoundException，桌面直接显示「载入窗口小部件时出现问题」。
-    AOSP 规定 previewLayout 优先于 previewImage、且未提供 previewImage 时回退到
-    应用图标，因此这里保持最小声明，让 picker 用 app icon 作预览。
-    卡片本身的「安装后立刻呈现」由 initialLayout 负责（API 3 起的标准跨包路径，
-    所有第三方 widget 都走它，OEM 必然有正确处理）。
   - widgetCategory 明确为 home_screen，与「桌面组件」定位一致。
+
+  注意：宿主进程的 inflate 失败无法被 App 进程捕获，所有「运行期降级」都只能
+  兜本进程异常。因此布局合法性必须由 verify:web 与 CI 的白名单门禁静态保证。
 -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:minWidth="110dp"
@@ -25,7 +31,7 @@
     android:targetCellWidth="2"
     android:targetCellHeight="2"
     android:updatePeriodMillis="86400000"
-    android:initialLayout="@layout/daily_widget"
+    android:initialLayout="@layout/widget_minimal"
     android:resizeMode="horizontal|vertical"
     android:widgetCategory="home_screen"
     android:description="@string/widget_desc" />

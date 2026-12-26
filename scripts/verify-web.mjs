@@ -104,7 +104,7 @@ ok('不写死超屏 maxResize（避免 OEM picker 过滤）', !info.includes('ma
 ok('默认建议 2×2 而非 2×1', info.includes('targetCellWidth="2"') && info.includes('targetCellHeight="2"'));
 ok('不声明 previewLayout（OEM host 跨包 inflate 雷区）', !info.includes('android:previewLayout='));
 ok('不声明 previewImage（回退到 app icon 作 picker 预览）', !info.includes('android:previewImage='));
-ok('initialLayout 仍指向真实布局', info.includes('android:initialLayout="@layout/daily_widget"'));
+ok('initialLayout 指向绝对最小布局（添加即有卡）', info.includes('android:initialLayout="@layout/widget_minimal"'));
 ok('widgetCategory 明确桌面', info.includes('android:widgetCategory="home_screen"'));
 ok('receiver label 走资源', read('capacitor-daily-widget/android/src/main/AndroidManifest.xml').includes('android:label="@string/widget_label"'));
 ok('空状态文案有字符串资源', read('capacitor-daily-widget/android/src/main/res/values/strings.xml').includes('name="widget_empty"'));
@@ -125,7 +125,24 @@ ok('字号一律 sp', !lay.includes('android:textSize="\d+dp"'));
 ok('initialLayout 是诚实空状态（无假盘面数字）',
   lay.includes('android:text="?"') && !lay.includes('android:text="5"') && !lay.includes('android:text="40"'));
 ok('空状态提示是字面量', lay.includes('android:text="打开应用生成今日一盘"'));
+/* AOSP RemoteViews.onLoadClass 的 LayoutInflater.Filter 白名单：
+   只认带 @RemoteViews.RemoteView 注解的具体类，android.view.View 基类不在其中。
+   注释里的示例文字要先剥掉，避免误命中。 */
+const RV_WHITELIST = new Set([
+  'AdapterViewFlipper','FrameLayout','GridLayout','GridView','LinearLayout','ListView',
+  'RelativeLayout','StackView','ViewFlipper','ViewStub',
+  'AnalogClock','Button','Chronometer','ImageButton','ImageView','ProgressBar',
+  'TextClock','TextView','CheckBox','RadioButton','RadioGroup','Switch'
+]);
+const stripXml = s => s.replace(/<!--[\s\S]*?-->/g, '').replace(/<\?xml[^>]*\?>/g, '');
+const xmlTags = s => [...new Set([...stripXml(s).matchAll(/<([A-Za-z][A-Za-z0-9_.]*)/g)].map(m => m[1]))];
+const badTags = s => xmlTags(s).filter(t => !RV_WHITELIST.has(t));
+ok('主布局仅用 RemoteViews 白名单标签', badTags(lay).length === 0, badTags(lay).join(','));
+ok('主布局无 <View> 基类标签（AOSP Filter 必拒）', !/<View[\s/>]/.test(stripXml(lay)));
+ok('分隔线改用白名单控件', !stripXml(lay).includes('<View ') && stripXml(lay).includes('android:layout_height="1dp"'));
 const fb = read('capacitor-daily-widget/android/src/main/res/layout/widget_minimal.xml');
+ok('保命布局仅用 RemoteViews 白名单标签', badTags(fb).length === 0, badTags(fb).join(','));
+ok('保命布局无 <View> 基类标签', !/<View[\s/>]/.test(stripXml(fb)));
 ok('保命布局存在且是最小 RemoteViews', fb.includes('widget_minimal_root') && fb.includes('widget_minimal_text'));
 ok('保命布局零自定义资源引用',
   !/@style\/|@string\/|@color\/|@drawable\//.test(fb) && fb.includes('每日一盘 · 打开应用生成今日一盘'));
@@ -148,7 +165,11 @@ ok('Provider 消费进度字段', ['steps','value','streak','won'].every(x => pr
 const plg = read('capacitor-daily-widget/android/src/main/java/com/dailymaze/capacitor/DailyWidgetPlugin.java');
 ok('Plugin 异常收口不逃逸', (plg.match(/catch \(Throwable/g) || []).length >= 4);
 ok('Plugin 单一 resolve 出口', plg.includes('private static void finish(') && (plg.match(/call\.resolve\(r\)/g) || []).length === 2);
-ok('Plugin 广播失败不影响写盘', plg.includes('private static void broadcastRefresh('));
+ok('Provider 暴露同步直调刷新入口', prov.includes('static void refreshNow('));
+ok('Provider 声明宿主 inflate 失败抓不到（不夸大降级）', prov.includes('本类的 try/catch 抓不到'));
+ok('Plugin 写盘后同步直调刷新（绕开 OEM 广播拦截）',
+  plg.includes('private static void refreshWidget(') && plg.includes('DailyWidgetProvider.refreshNow(ctx)'));
+ok('Plugin 广播仅剩兼容兜底（写盘两处均走直调）', plg.includes('sendBroadcast(i)') && (plg.match(/refreshWidget\(ctx\)/g) || []).length === 2);
 ok('bridge 监听优先且 fire-and-forget', !bridge.includes('await safe(') && bridge.indexOf('addEventListener') < bridge.indexOf('pushPuzzle();\n  pushProgress();'));
 ok('bridge wire 幂等', bridge.includes('let wired = false;') && bridge.includes('if (wired) return;'));
 ok('bridge Promise 异常静默吞掉', bridge.includes('p.catch('));

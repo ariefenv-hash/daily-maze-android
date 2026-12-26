@@ -6,13 +6,20 @@
  * 自由调整：onAppWidgetOptionsChanged 在用户拉伸时回调，按 options 的 dp 尺寸
  * 分紧凑 / 标准 / 扩展三档，动态改字号与附加概况区块的可见性，避免裁字。
  *
- * 【健壮性口径 · 根本解决】小组件卡片由三条互相独立的防线保证：
- *   1. initialLayout（API 3 起所有第三方 widget 的标准跨包路径）负责「添加即有卡」；
- *      该布局只用框架控件、框架属性与应用颜色资源，不引用自定义 style / 字符串。
- *   2. 本类的每次重绘都走 paintSafely()：**逐 id 隔离**，主布局构建/提交失败时
- *      自动降级到 widget_minimal.xml（零自定义资源引用的保命布局）。
- *   3. 所有 AppWidgetProvider 入口与 onReceive 都以 catch (Throwable) 收口，
- *      异常绝不逃逸到广播接收器 —— OEM 桌面正是靠「接收器崩了」来判定加载失败。
+ * 【健壮性口径 · 真根因收口】RemoteViews 的 XML inflate 发生在**启动器宿主
+ * 进程**，AOSP RemoteViews.onLoadClass 用 LayoutInflater.Filter 校验
+ * @RemoteViews.RemoteView 注解，白名单不含 android.view.View 基类。原布局里的
+ * <View> 分隔线因此必抛 InflateException，桌面显示「载入窗口小部件时出现问题」。
+ * 该异常跨进程、**本类的 try/catch 抓不到**，所以任何「运行期降级到保命布局」
+ * 都拦不住它 —— 唯一可靠解法是布局本身静态合法，由 verify:web / CI 白名单门禁保证。
+ *
+ * 现在三条防线各自负责的范围（不再夸大）：
+ *   1. 布局合法性（静态门禁）+ initialLayout 指向绝对最小的 widget_minimal.xml，
+ *      保证「添加即有卡」；随后 onUpdate 提交白名单化的 daily_widget.xml。
+ *   2. paintSafely() 逐 id 隔离**本 App 进程**的构建/提交异常（如 Binder 失败），
+ *      降级到 widget_minimal.xml；它不承诺拦截宿主进程的 inflate 失败。
+ *   3. 所有入口 catch (Throwable) 收口，异常不逃逸到广播接收器。
+ * 另外 refreshNow() 供 Plugin 写盘后同步直调刷新，不依赖厂商是否放行自发广播。
  * 依赖数据只来自 SharedPreferences，不依赖 App 是否打开过、也不依赖
  * getAppWidgetIds() 的上报结果（后者在部分系统上会延迟或为空）。
  */
@@ -69,6 +76,15 @@ public class DailyWidgetProvider extends AppWidgetProvider {
         }
     }
 
+    /**
+     * 供 Plugin 写盘后**同步直调**：不经过 sendBroadcast，避免部分国产 ROM 延迟、
+     * 合并或拦截应用自发广播导致首帧迟迟不刷。内部已全量异常收口。
+     */
+    static void refreshNow(Context ctx) {
+        try { new DailyWidgetProvider().paintAll(ctx); }
+        catch (Throwable t) { /* 不让异常回传给 Capacitor 桥接层 */ }
+    }
+
     /** 读当前已添加的组件 id 并逐个重绘；没有组件时静默返回，不构成接线闸门。 */
     private void paintAll(Context ctx) {
         try {
@@ -79,7 +95,7 @@ public class DailyWidgetProvider extends AppWidgetProvider {
         } catch (Throwable t) { /* getAppWidgetIds 在个别 ROM 上可能抛异常 */ }
     }
 
-    /** 单个 id 的失败不波及其他 id，也不波及其他广播。 */
+    /** 单个 id 的失败不波及其他 id，也不波及其他广播。仅兜本进程异常，不承诺拦截宿主 inflate 失败。 */
     private void paintSafely(Context ctx, AppWidgetManager mgr, int id) {
         try {
             paint(ctx, mgr, id);
@@ -153,7 +169,11 @@ public class DailyWidgetProvider extends AppWidgetProvider {
         mgr.updateAppWidget(id, v);
     }
 
-    /** 保命路径：零自定义资源引用，只显示一行字面量文本并挂上点击。 */
+    /**
+     * 保命路径：零自定义资源引用，只显示一行字面量文本并挂上点击。
+     * 仅用于本进程构建/提交 RemoteViews 抛异常的情形；宿主进程 XML inflate
+     * 失败抓不到，那类问题必须由静态白名单门禁在编译期杜绝。
+     */
     private void paintFallback(Context ctx, AppWidgetManager mgr, int id) {
         RemoteViews v = new RemoteViews(ctx.getPackageName(), R.layout.widget_minimal);
         attachOpenIntent(ctx, v, R.id.widget_minimal_root);

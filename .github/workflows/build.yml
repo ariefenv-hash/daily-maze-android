@@ -142,12 +142,37 @@ jobs:
           # 0) 源码侧门禁：previewLayout 会让部分 OEM host 跨包 inflate 失败并报「载入窗口小部件时出现问题」
           ! grep -q 'android:previewLayout=' capacitor-daily-widget/android/src/main/res/xml/daily_widget_info.xml
           LAY=capacitor-daily-widget/android/src/main/res/layout/daily_widget.xml
+          MIN=capacitor-daily-widget/android/src/main/res/layout/widget_minimal.xml
           ! grep -q 'style="@style/' "$LAY"
           ! grep -q '="@string/' "$LAY"
+          # AOSP RemoteViews LayoutInflater.Filter 白名单门禁：android.view.View 基类
+          # 无 @RemoteViews.RemoteView 注解，宿主进程 inflate 必抛「Class not allowed」
+          # 剥掉注释后取标签，只允许官方白名单控件（verify:web 里另有完整标签级校验）
+          for X in "$LAY" "$MIN"; do
+            python3 -c "
+          import re,sys
+          s=open(sys.argv[1]).read()
+          s=re.sub(r'<!--[\s\S]*?-->','',s)
+          s=re.sub(r'<\?xml[^>]*\?>','',s)
+          wl={'AdapterViewFlipper','FrameLayout','GridLayout','GridView','LinearLayout','ListView',
+              'RelativeLayout','StackView','ViewFlipper','ViewStub','AnalogClock','Button',
+              'Chronometer','ImageButton','ImageView','ProgressBar','TextClock','TextView',
+              'CheckBox','RadioButton','RadioGroup','Switch'}
+          bad=[t for t in set(re.findall(r'<([A-Za-z][A-Za-z0-9_.]*)',s)) if t not in wl]
+          assert not bad, '非白名单控件: '+','.join(bad)
+          print('  '+sys.argv[1]+' 标签全部在 RemoteViews 白名单内')
+          " "$X"
+          done
+          ! grep -q '<View ' "$LAY"
+          ! grep -q '<View ' "$MIN"
           # 保命布局不许被加回自定义资源引用
-          ! grep -Eq '@style/|@string/|@color/|@drawable/' capacitor-daily-widget/android/src/main/res/layout/widget_minimal.xml
+          ! grep -Eq '@style/|@string/|@color/|@drawable/' "$MIN"
+          # initialLayout 必须指向绝对最小布局（添加即有卡的第一道防线）
+          grep -q 'android:initialLayout="@layout/widget_minimal"' capacitor-daily-widget/android/src/main/res/xml/daily_widget_info.xml
           grep -q 'private void paintSafely(' capacitor-daily-widget/android/src/main/java/com/dailymaze/capacitor/DailyWidgetProvider.java
+          grep -q 'static void refreshNow(' capacitor-daily-widget/android/src/main/java/com/dailymaze/capacitor/DailyWidgetProvider.java
           grep -q 'R.layout.widget_minimal' capacitor-daily-widget/android/src/main/java/com/dailymaze/capacitor/DailyWidgetProvider.java
+          grep -q 'DailyWidgetProvider.refreshNow(ctx)' capacitor-daily-widget/android/src/main/java/com/dailymaze/capacitor/DailyWidgetPlugin.java
           grep -q 'private static void finish(' capacitor-daily-widget/android/src/main/java/com/dailymaze/capacitor/DailyWidgetPlugin.java
           echo "  源码门禁：最小资源面 + 异常隔离 + 保命布局"
           APK=android/app/build/outputs/apk/debug/app-debug.apk
