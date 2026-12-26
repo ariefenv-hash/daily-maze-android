@@ -4,12 +4,17 @@
   minResize* 与 resizeMode 把缩放区间放开到 1×1 起。
   实际档位由 DailyWidgetProvider.onAppWidgetOptionsChanged 按 options 判定。
 
-  兼容性口径（针对部分启动器不列出本组件的问题）：
+  兼容性口径（真机 ColorOS 反馈「载入窗口小部件时出现问题」后的收口）：
   - 不写死 maxResizeWidth / maxResizeHeight：原先 500dp×400dp 超出常见手机屏幕，
     某些 OEM picker 会在扫描阶段据此判定组件无效而直接过滤掉。不声明时系统按
     OPTION_APPWIDGET_MAX_* 的实际可容纳尺寸给值，拉伸上限仍由启动器决定。
-  - previewLayout 让 Android 12+ 的 widget picker 用真实布局渲染预览卡片，
-    安装后无需先打开 App 就能看到这张卡；低版本系统忽略该属性，走 initialLayout。
+  - **不声明 previewLayout**：该属性是 API 31 才加入的可缩放预览，由启动器宿主
+    跨应用 inflate 本应用的布局资源；部分 OEM host 用自身 Context 解析资源 ID，
+    会抛 ResourcesNotFoundException，桌面直接显示「载入窗口小部件时出现问题」。
+    AOSP 规定 previewLayout 优先于 previewImage、且未提供 previewImage 时回退到
+    应用图标，因此这里保持最小声明，让 picker 用 app icon 作预览。
+    卡片本身的「安装后立刻呈现」由 initialLayout 负责（API 3 起的标准跨包路径，
+    所有第三方 widget 都走它，OEM 必然有正确处理）。
   - widgetCategory 明确为 home_screen，与「桌面组件」定位一致。
 -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
@@ -21,7 +26,6 @@
     android:targetCellHeight="2"
     android:updatePeriodMillis="86400000"
     android:initialLayout="@layout/daily_widget"
-    android:previewLayout="@layout/daily_widget"
     android:resizeMode="horizontal|vertical"
     android:widgetCategory="home_screen"
     android:description="@string/widget_desc" />

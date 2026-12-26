@@ -48,8 +48,10 @@ Web 端 `DailyWidgetWeb` 静默返回 `scheduled:false`，所以纯静态 Pages 
 ## 本仓库已接线的增强
 
 - **自由调整**：`res/xml/daily_widget_info.xml` 放开 `minResize*` 与 `resizeMode`，
-  默认建议 2×2；不写死超出屏幕的 `maxResize*`，避免部分 OEM picker 直接过滤掉组件；
-  `previewLayout` 让 Android 12+ picker 用真实布局渲染预览卡片；`DailyWidgetProvider.onAppWidgetOptionsChanged()` 按
+  默认建议 2×2；不写死超出屏幕的 `maxResize*`，避免部分 OEM picker 直接过滤掉组件。
+  **不声明 `previewLayout`**：真机 ColorOS 上它让启动器跨包 inflate 布局并报
+  「载入窗口小部件时出现问题」，已撤掉，picker 回退到应用图标作预览（`verify:web`
+  与 CI 有反向门禁）。`DailyWidgetProvider.onAppWidgetOptionsChanged()` 按
   `OPTION_APPWIDGET_*` 分紧凑 / 标准 / 扩展三档，动态改字号（`COMPLEX_UNIT_SP`）与
   `widget_extra` 概况区块可见性。
 - **概况**：`updateProgress()` 接收 Web 侧 `getProgress()` 的快照，显示盘面尺寸、

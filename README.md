@@ -41,12 +41,20 @@ Web 端 `DailyWidgetWeb` 静默返回 `scheduled:false`，所以 GitHub Pages �
 3. 卡片的完整骨架由 `initialLayout`（`daily_widget.xml` 的诚实空状态：`? → ?`
    与「打开应用生成今日一盘」）负责，系统只要渲染布局就有一张卡，不需要先开 App；
 4. `DailyWidgetProvider` 把 `onEnabled` / `onUpdate` / 拉伸回调 / 主动广播
-   全部收敛到 `paintAll()`，并对 `APPWIDGET_ENABLED` / `APPWIDGET_UPDATE` 显式兜底，
-   覆盖部分 OEM 启动器只发启用广播、或把广播推迟合并的情况。
+   全部收敛到 `paintAll()`，并对 `APPWIDGET_ENABLED` 显式兜底（`UPDATE` 由 `super`
+   分发，不重复提交 RemoteViews），覆盖部分 OEM 启动器只发启用广播、或把广播
+   推迟合并的情况。
 
-`daily_widget_info.xml` 另加 `android:previewLayout="@layout/daily_widget"`，
-Android 12+ 的 widget picker 会用真实布局渲染预览卡片；低版本忽略该属性，
-仍走 `initialLayout`。
+### previewLayout 已撤掉（真机回归）
+
+曾加过 `android:previewLayout="@layout/daily_widget"` 想让 picker 直接预览真实卡片，
+结果 ColorOS 桌面报「载入窗口小部件时出现问题」。该属性是 API 31 才加入的可缩放预览，
+由**启动器宿主跨应用 inflate 本应用的布局资源**；部分 OEM host 用自身 Context 解析
+资源 ID，会抛 `ResourcesNotFoundException`，占位卡就变成加载失败提示。`initialLayout`
+是 API 3 起所有第三方 widget 都走的标准跨包路径，OEM 必然有正确处理，所以卡片本身
+不受影响。按 AOSP `AppWidgetProviderInfo` 语义：`previewLayout` 优先于 `previewImage`，
+两者都不提供时 picker 回退到应用图标。现保持最小声明，并在 `verify:web` 与 CI 加了
+反向门禁，防止以后再加回来。
 
 ## 桌面组件长什么样
 
@@ -205,9 +213,11 @@ verify:web（123 项）→ `tsc --noEmit` → `cap sync` → `git diff --exit-co
 
 - 桌面组件是极简重绘版，不是 WebView 投影；不产生第二套玩法
 - 未做签名 release 构建（debug APK 可直装，CI artifact 可直接下载）
-- 未在真机 / 模拟器上验证 AppWidget 的添加流程与拉伸手感；编译、尺寸档位逻辑、图标与桌面组件入包由 CI 保证
-- 部分 OEM 启动器对小组件 picker 的扫描口径不公开，去掉超屏 `maxResize*` 与补 `previewLayout`
-  是按 AOSP `AppWidgetProviderInfo` 语义做的兼容性加固，不能保证覆盖所有厂商实现
+- 真机（ColorOS 系）已复现并修复一次「载入窗口小部件时出现问题」：根因是 `previewLayout`
+  被 OEM host 跨包 inflate，已撤掉；拉伸手感与添加流程仍无模拟器/真机完整实证
+- 部分 OEM 启动器对小组件 picker 的扫描口径不公开，去掉超屏 `maxResize*`、撤掉
+  `previewLayout`、补 `onEnabled` 兜底是按 AOSP `AppWidgetProviderInfo` 语义做的兼容性
+  收口，不能保证覆盖所有厂商实现
 - 字体 CDN、Google Fonts 外链：本页零外链，中文用系统字体回退栈
 
 

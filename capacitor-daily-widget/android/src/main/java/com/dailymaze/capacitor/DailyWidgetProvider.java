@@ -49,11 +49,10 @@ public class DailyWidgetProvider extends AppWidgetProvider {
         super.onReceive(ctx, intent);
         String action = intent == null ? null : intent.getAction();
         if (DailyWidgetPlugin.ACTION_REFRESH.equals(action)
-                || AppWidgetManager.ACTION_APPWIDGET_ENABLED.equals(action)
-                || AppWidgetManager.ACTION_APPWIDGET_UPDATE.equals(action)) {
+                || AppWidgetManager.ACTION_APPWIDGET_ENABLED.equals(action)) {
             // 显式兜底：部分 OEM 启动器只发 ENABLED 不发 UPDATE，或把广播推迟、
-            // 合并上报。super 已分发到 onEnabled / onUpdate，这里重复重绘幂等无
-            // 副作用，但能覆盖「添加后长时间停在假空卡」的情况。
+            // 合并上报。UPDATE 已由 super 分发到 onUpdate，这里不重复提交
+            // RemoteViews，减少一次跨进程重绘，也降低定制 host 出错概率。
             paintAll(ctx);
         }
     }

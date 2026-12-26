@@ -102,7 +102,9 @@ ok('resizeMode 横向+纵向', info.includes('resizeMode="horizontal|vertical"')
 ok('minResize 允许缩到 1 格', info.includes('minResizeWidth="40dp"') && info.includes('minResizeHeight="40dp"'));
 ok('不写死超屏 maxResize（避免 OEM picker 过滤）', !info.includes('maxResizeWidth=') && !info.includes('maxResizeHeight='));
 ok('默认建议 2×2 而非 2×1', info.includes('targetCellWidth="2"') && info.includes('targetCellHeight="2"'));
-ok('previewLayout 指向真实布局', info.includes('android:previewLayout="@layout/daily_widget"'));
+ok('不声明 previewLayout（OEM host 跨包 inflate 雷区）', !info.includes('android:previewLayout='));
+ok('不声明 previewImage（回退到 app icon 作 picker 预览）', !info.includes('android:previewImage='));
+ok('initialLayout 仍指向真实布局', info.includes('android:initialLayout="@layout/daily_widget"'));
 ok('widgetCategory 明确桌面', info.includes('android:widgetCategory="home_screen"'));
 ok('receiver label 走资源', read('capacitor-daily-widget/android/src/main/AndroidManifest.xml').includes('android:label="@string/widget_label"'));
 ok('空状态文案有字符串资源', read('capacitor-daily-widget/android/src/main/res/values/strings.xml').includes('name="widget_empty"'));
@@ -120,7 +122,8 @@ ok('initialLayout 是诚实空状态（无假盘面数字）',
 ok('空状态提示走资源', lay.includes('android:text="@string/widget_empty"'));
 const prov = read('capacitor-daily-widget/android/src/main/java/com/dailymaze/capacitor/DailyWidgetProvider.java');
 ok('onEnabled 立刻重绘', prov.includes('public void onEnabled(') && prov.includes('paintAll(ctx)'));
-ok('paintAll 收敛全部入口', prov.includes('private void paintAll(') && prov.includes('ACTION_APPWIDGET_ENABLED'));
+ok('paintAll 收敛 ENABLED 与自定义刷新', prov.includes('private void paintAll(') && prov.includes('ACTION_APPWIDGET_ENABLED'));
+ok('UPDATE 不在 onReceive 重复提交 RemoteViews', !prov.includes('ACTION_APPWIDGET_UPDATE.equals(action)'));
 ok('Provider 空状态文案走资源', prov.includes('R.string.widget_empty'));
 ok('onAppWidgetOptionsChanged 重绘', prov.includes('onAppWidgetOptionsChanged'));
 ok('按 options 判三档', prov.includes('OPTION_APPWIDGET_MIN_WIDTH') && prov.includes('OPTION_APPWIDGET_MAX_HEIGHT'));

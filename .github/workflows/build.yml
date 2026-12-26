@@ -139,6 +139,8 @@ jobs:
 
       - name: Verify app widget packaged in APK
         run: |
+          # 0) 源码侧门禁：previewLayout 会让部分 OEM host 跨包 inflate 失败并报「载入窗口小部件时出现问题」
+          ! grep -q 'android:previewLayout=' capacitor-daily-widget/android/src/main/res/xml/daily_widget_info.xml
           APK=android/app/build/outputs/apk/debug/app-debug.apk
           # 1) 合并后的 AndroidManifest.xml（二进制 AXML，string pool 去 NUL 再匹配）
           unzip -p "$APK" AndroidManifest.xml > /tmp/apk-manifest.xml
