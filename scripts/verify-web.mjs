@@ -24,8 +24,9 @@ ok('单屏契约 viewport', html.includes('viewport-fit=cover'));
 /* Web → 原生接线 */
 const bridge = read('src/widget-bridge.ts');
 ok('bridge 从本地插件包导入', bridge.includes("from 'capacitor-daily-widget'"));
-ok('bridge 先查 isAvailable', bridge.includes('isAvailable()'));
-ok('bridge 推当日盘面', bridge.includes('updatePuzzle(bridge.getPuzzle())'));
+ok('bridge 不以 isAvailable 为闸门', !bridge.includes('(await DailyWidget.isAvailable())') && !bridge.includes('if (!native) return'));
+ok('bridge 无条件落盘当日盘面', bridge.includes('updatePuzzle(bridge.getPuzzle())') && bridge.indexOf('updatePuzzle(bridge.getPuzzle())') < bridge.indexOf("'dailymaze:state'"));
+ok('bridge 监听注册不在闸门之后', bridge.indexOf('addEventListener') > bridge.indexOf('updatePuzzle(bridge.getPuzzle())'));
 ok('bridge 非原生环境静默降级', bridge.includes('catch (e)'));
 ok('bridge 读 DailyMazeBridge', bridge.includes('window.DailyMazeBridge'));
 const app = read('www/app.js');
@@ -75,6 +76,7 @@ ok('widget 浅色档引用 AOSP 系统色资源', read('capacitor-daily-widget/a
 ok('widget 暗色档引用 AOSP 系统色资源', read('capacitor-daily-widget/android/src/main/res/values-night-v31/colors.xml').includes('@android:color/system_neutral1_900'));
 ok('CI 校验动态色插件已注册', read('.github/workflows/build.yml').includes("grep -q 'MaterialYouPlugin'"));
 ok('CI 校验 theme-bridge.js 已入 APK 资产', read('.github/workflows/build.yml').includes('public/theme-bridge.js'));
+ok('CI 校验桌面组件入包', read('.github/workflows/build.yml').includes('Verify app widget packaged in APK'));
 
 const manifest = read('capacitor-daily-widget/android/src/main/AndroidManifest.xml');
 ok('receiver 声明 APPWIDGET_UPDATE', manifest.includes('android.appwidget.action.APPWIDGET_UPDATE'));
@@ -98,8 +100,12 @@ ok('CI 配置存在', existsSync(join(root, '.github/workflows/build.yml')));
 const info = read('capacitor-daily-widget/android/src/main/res/xml/daily_widget_info.xml');
 ok('resizeMode 横向+纵向', info.includes('resizeMode="horizontal|vertical"'));
 ok('minResize 允许缩到 1 格', info.includes('minResizeWidth="40dp"') && info.includes('minResizeHeight="40dp"'));
-ok('maxResize 允许放大', info.includes('maxResizeWidth="500dp"') && info.includes('maxResizeHeight="400dp"'));
+ok('不写死超屏 maxResize（避免 OEM picker 过滤）', !info.includes('maxResizeWidth=') && !info.includes('maxResizeHeight='));
 ok('默认建议 2×2 而非 2×1', info.includes('targetCellWidth="2"') && info.includes('targetCellHeight="2"'));
+ok('previewLayout 指向真实布局', info.includes('android:previewLayout="@layout/daily_widget"'));
+ok('widgetCategory 明确桌面', info.includes('android:widgetCategory="home_screen"'));
+ok('receiver label 走资源', read('capacitor-daily-widget/android/src/main/AndroidManifest.xml').includes('android:label="@string/widget_label"'));
+ok('空状态文案有字符串资源', read('capacitor-daily-widget/android/src/main/res/values/strings.xml').includes('name="widget_empty"'));
 const lay = read('capacitor-daily-widget/android/src/main/res/layout/daily_widget.xml');
 ok('扩展概况区块存在', ['widget_extra','widget_meta','widget_progress'].every(x => lay.includes('android:id="@+id/'+x+'"')));
 ok('概况默认隐藏', lay.includes('android:visibility="gone"'));
@@ -109,7 +115,13 @@ const sty = read('capacitor-daily-widget/android/src/main/res/values/styles.xml'
 ok('系统字体穿透 sans', sty.includes('<item name="android:fontFamily">sans</item>'));
 ok('不锁自定义字体', !/<item[^>]*>@font\//.test(sty) && !lay.includes('@font/'));
 ok('字号一律 sp', !lay.includes('android:textSize="\d+dp"'));
+ok('initialLayout 是诚实空状态（无假盘面数字）',
+  lay.includes('android:text="?"') && !lay.includes('android:text="5"') && !lay.includes('android:text="40"'));
+ok('空状态提示走资源', lay.includes('android:text="@string/widget_empty"'));
 const prov = read('capacitor-daily-widget/android/src/main/java/com/dailymaze/capacitor/DailyWidgetProvider.java');
+ok('onEnabled 立刻重绘', prov.includes('public void onEnabled(') && prov.includes('paintAll(ctx)'));
+ok('paintAll 收敛全部入口', prov.includes('private void paintAll(') && prov.includes('ACTION_APPWIDGET_ENABLED'));
+ok('Provider 空状态文案走资源', prov.includes('R.string.widget_empty'));
 ok('onAppWidgetOptionsChanged 重绘', prov.includes('onAppWidgetOptionsChanged'));
 ok('按 options 判三档', prov.includes('OPTION_APPWIDGET_MIN_WIDTH') && prov.includes('OPTION_APPWIDGET_MAX_HEIGHT'));
 ok('动态字号用 sp', prov.includes('COMPLEX_UNIT_SP') && prov.includes('setTextViewTextSize'));

@@ -1,20 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   自由调整：targetCell* 只给默认建议（2×2，避免 2×1 裁字），
-  minResize* / maxResize* 与 resizeMode 一起把缩放区间放开到 1×1 ~ 5×4。
+  minResize* 与 resizeMode 把缩放区间放开到 1×1 起。
   实际档位由 DailyWidgetProvider.onAppWidgetOptionsChanged 按 options 判定。
+
+  兼容性口径（针对部分启动器不列出本组件的问题）：
+  - 不写死 maxResizeWidth / maxResizeHeight：原先 500dp×400dp 超出常见手机屏幕，
+    某些 OEM picker 会在扫描阶段据此判定组件无效而直接过滤掉。不声明时系统按
+    OPTION_APPWIDGET_MAX_* 的实际可容纳尺寸给值，拉伸上限仍由启动器决定。
+  - previewLayout 让 Android 12+ 的 widget picker 用真实布局渲染预览卡片，
+    安装后无需先打开 App 就能看到这张卡；低版本系统忽略该属性，走 initialLayout。
+  - widgetCategory 明确为 home_screen，与「桌面组件」定位一致。
 -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:minWidth="110dp"
     android:minHeight="110dp"
     android:minResizeWidth="40dp"
     android:minResizeHeight="40dp"
-    android:maxResizeWidth="500dp"
-    android:maxResizeHeight="400dp"
     android:targetCellWidth="2"
     android:targetCellHeight="2"
     android:updatePeriodMillis="86400000"
     android:initialLayout="@layout/daily_widget"
+    android:previewLayout="@layout/daily_widget"
     android:resizeMode="horizontal|vertical"
     android:widgetCategory="home_screen"
     android:description="@string/widget_desc" />

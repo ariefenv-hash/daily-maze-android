@@ -3,6 +3,12 @@
   RemoteViews 只支持有限的原生控件：桌面组件是「原生重绘的极简版」，不是 WebView 投影。
   单一布局 + setViewVisibility / setTextViewTextSize 做三档自适应，
   避免不同档位维护多份颜色与字体口径。所有文本走 @style/WidgetText 跟随系统字体。
+
+  initialLayout / previewLayout 都指向本文件，所以默认值必须是**诚实的空状态骨架**：
+  部分 OEM 启动器添加组件时只渲染 initialLayout、不立即发 APPWIDGET_UPDATE，
+  系统 widget picker 的预览也直接渲染这一份。不能再放 5→40 这类假盘面数字，
+  否则用户在没打开过 App 时会看到一组像是真实盘面的占位值。
+  真实数据只由 DailyWidgetProvider.paint() 从 SharedPreferences 写入。
 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
@@ -22,18 +28,18 @@
       android:layout_marginTop="6dp">
     <TextView android:id="@+id/widget_init" style="@style/WidgetText"
         android:layout_width="wrap_content" android:layout_height="wrap_content"
-        android:textSize="24sp" android:textStyle="bold" android:textColor="@color/widget_accent" android:text="5" />
+        android:textSize="24sp" android:textStyle="bold" android:textColor="@color/widget_accent" android:text="?" />
     <TextView style="@style/WidgetText"
         android:layout_width="wrap_content" android:layout_height="wrap_content"
         android:textSize="16sp" android:paddingLeft="8dp" android:paddingRight="8dp" android:textColor="@color/widget_text" android:text="→" />
     <TextView android:id="@+id/widget_target" style="@style/WidgetText"
         android:layout_width="wrap_content" android:layout_height="wrap_content"
-        android:textSize="24sp" android:textStyle="bold" android:textColor="@color/widget_accent" android:text="40" />
+        android:textSize="24sp" android:textStyle="bold" android:textColor="@color/widget_accent" android:text="?" />
   </LinearLayout>
 
   <TextView android:id="@+id/widget_par" style="@style/WidgetText"
       android:layout_width="match_parent" android:layout_height="wrap_content"
-      android:textSize="11sp" android:alpha="0.65" android:layout_marginTop="4dp" android:textColor="@color/widget_text" android:text="—" />
+      android:textSize="11sp" android:alpha="0.65" android:layout_marginTop="4dp" android:textColor="@color/widget_text" android:text="@string/widget_empty" />
 
   <!-- 扩展档概况：紧凑档隐藏，标准/扩展档由 Provider 填值 -->
   <LinearLayout android:id="@+id/widget_extra"

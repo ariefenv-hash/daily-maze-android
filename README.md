@@ -15,7 +15,7 @@
 www/app.js  ·  DailyMazeBridge.getPuzzle()      ← 唯一数据源（日期 seed 确定性盘面）
       ↓
 src/widget-bridge.ts  →  esbuild  →  www/widget-bridge.js   （index.html 在 app.js 之后加载）
-      ↓  DailyWidget.isAvailable() / updatePuzzle()
+      ↓  updatePuzzle() / updateProgress()（无条件落盘，不查 isAvailable）
 capacitor-daily-widget/src/{definitions,index,web}.ts
       ↓  cap sync 生成 capacitor.plugins.json → PluginManager 自动注册
 DailyWidgetPlugin.java  →  SharedPreferences + 主动广播
@@ -27,13 +27,33 @@ Capacitor 7 用 `PluginManager` 读 `capacitor.plugins.json` 反射注册，
 `MainActivity` 保持默认 `extends BridgeActivity {}`，**不需要手写 `registerPlugin`**。
 `cap sync` 同时生成 `capacitor.settings.gradle` 的 include 与 `capacitor.build.gradle` 的依赖。
 
-Web 端 `DailyWidgetWeb` 在 `isAvailable()` 返回 `false`，所以 GitHub Pages 与
+Web 端 `DailyWidgetWeb` 静默返回 `scheduled:false`，所以 GitHub Pages 与
 `file://` 直开的行为跟纯静态版完全一致，页面里没有任何平台分支。
+
+### 添加即呈现（时序修复）
+
+旧接线把 `DailyWidget.isAvailable()`（系统返回的 widget id 数）当闸门，
+`if (!native) return` 会在组件尚未添加、或某些启动器延迟上报 id 时直接退出，
+连状态监听都不注册，于是用户添加组件只能拿到空盘面。现在改为：
+
+1. **App 一启动就无条件落盘**当日盘面与进度，写盘没有副作用；
+2. `dailymaze:state` 与回前台监听**无条件注册**，不再在闸门之后；
+3. 卡片的完整骨架由 `initialLayout`（`daily_widget.xml` 的诚实空状态：`? → ?`
+   与「打开应用生成今日一盘」）负责，系统只要渲染布局就有一张卡，不需要先开 App；
+4. `DailyWidgetProvider` 把 `onEnabled` / `onUpdate` / 拉伸回调 / 主动广播
+   全部收敛到 `paintAll()`，并对 `APPWIDGET_ENABLED` / `APPWIDGET_UPDATE` 显式兜底，
+   覆盖部分 OEM 启动器只发启用广播、或把广播推迟合并的情况。
+
+`daily_widget_info.xml` 另加 `android:previewLayout="@layout/daily_widget"`，
+Android 12+ 的 widget picker 会用真实布局渲染预览卡片；低版本忽略该属性，
+仍走 `initialLayout`。
 
 ## 桌面组件长什么样
 
-2×1 卡片，M3E 大圆角 + surface 容器色（明/暗各一套），四个元素：日期、`init → target`、
-「最短 N 步」。点整卡打开应用看完整 24 门盘面。
+2×1 卡片（默认建议 2×2，可自由拉伸），M3E 大圆角 + surface 容器色（明/暗各一套），
+四个元素：日期、`init → target`、「最短 N 步」。点整卡打开应用看完整 24 门盘面。
+没打开过 App 时显示诚实的空状态 `? → ?` 与「打开应用生成今日一盘」，
+不再放 `5 → 40` 这类会被误认成真实盘面的占位数字。
 视觉规范从 Web 的 `VISUAL-SPEC.md` 延伸到 `values/colors.xml` / `values-night/colors.xml`。
 
 **硬边界**：RemoteViews 不能跑 WebView / JS / CSS，也不支持任意自定义 View，
@@ -42,15 +62,18 @@ Web 端 `DailyWidgetWeb` 在 `isAvailable()` 返回 `false`，所以 GitHub Page
 
 ### 自由调整与概况
 
-`daily_widget_info.xml` 把 `resizeMode` 放开为横纵双向，`minResize*` / `maxResize*`
-允许从 **1×1 缩到 5×4**；`targetCell*` 只给 2×2 的默认建议（不再是 2×1 锁死）。
+`daily_widget_info.xml` 把 `resizeMode` 放开为横纵双向，`minResize*` 允许缩到
+**1×1**，`targetCell*` 只给 2×2 的默认建议（不再是 2×1 锁死）。**不写死
+`maxResizeWidth/Height`**：原先 500dp×400dp 超出常见手机屏幕，部分 OEM picker
+会在扫描阶段据此判组件无效而过滤掉，不声明时系统按实际可容纳尺寸给上限。
 `onAppWidgetOptionsChanged()` 按 `OPTION_APPWIDGET_*` 的 dp 尺寸分**紧凑 / 标准 / 扩展**
 三档：紧凑只留日期 + `init → target` + 最短步数并缩小字号；标准与扩展显示附加概况
 （盘面尺寸、运算门数、种子、连胜、步数、当前值、通关状态）；扩展再把主数字放大到 30sp。
 所有文本单行省略，避免拉伸过程中裁字。
 
 进度同步：`app.js` 的 `render()` 是状态唯一汇聚点，末尾派发 `dailymaze:state`；
-`widget-bridge.ts` 监听它并调 `updateProgress()`，回到前台再补一次（覆盖跨日与后台通关）。
+`widget-bridge.ts` 无条件落盘一次后监听它并调 `updateProgress()`，回到前台再补一次
+（覆盖跨日与后台通关）。接线层不再依赖 `getAppWidgetIds()` 的结果决定是否工作。
 
 ### 系统字体穿透
 
@@ -182,7 +205,9 @@ verify:web（123 项）→ `tsc --noEmit` → `cap sync` → `git diff --exit-co
 
 - 桌面组件是极简重绘版，不是 WebView 投影；不产生第二套玩法
 - 未做签名 release 构建（debug APK 可直装，CI artifact 可直接下载）
-- 未在真机 / 模拟器上验证 AppWidget 的添加流程与拉伸手感；编译、尺寸档位逻辑与图标入包由 CI 保证
+- 未在真机 / 模拟器上验证 AppWidget 的添加流程与拉伸手感；编译、尺寸档位逻辑、图标与桌面组件入包由 CI 保证
+- 部分 OEM 启动器对小组件 picker 的扫描口径不公开，去掉超屏 `maxResize*` 与补 `previewLayout`
+  是按 AOSP `AppWidgetProviderInfo` 语义做的兼容性加固，不能保证覆盖所有厂商实现
 - 字体 CDN、Google Fonts 外链：本页零外链，中文用系统字体回退栈
 
 

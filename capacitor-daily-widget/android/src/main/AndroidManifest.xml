@@ -5,7 +5,7 @@
     <receiver
         android:name="com.dailymaze.capacitor.DailyWidgetProvider"
         android:exported="true"
-        android:label="每日一盘">
+        android:label="@string/widget_label">
       <intent-filter>
         <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
       </intent-filter>

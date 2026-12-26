@@ -5,6 +5,13 @@
  * 由 index.html 在 app.js 之后加载；app.js 暴露的 DailyMazeBridge 是唯一数据源。
  * 非 Capacitor 环境（GitHub Pages / file://）里 registerPlugin 的 web 实现
  * 会静默返回 scheduled:false，页面行为与纯静态版完全一致。
+ *
+ * 时序口径：App 一启动就把当日盘面写进原生 SharedPreferences，**不以
+ * isAvailable()（系统返回的 widget id 数）为闸门**。部分启动器/系统下
+ * getAppWidgetIds() 会返回空或延迟上报，旧闸门会让接线层直接退出，
+ * 用户添加组件时只能拿到空盘面。现在无论组件是否已添加都落盘，
+ * 写盘本身没有副作用；添加时 onUpdate 能立刻读到真实盘面，
+ * 即便还没落盘，initialLayout 也以完整的空状态骨架兜底。
  */
 import { DailyWidget } from 'capacitor-daily-widget';
 import type { DailyWidgetPuzzle, DailyWidgetProgress } from 'capacitor-daily-widget';
@@ -23,6 +30,12 @@ async function safe(fn: () => Promise<unknown>) {
   try { await fn(); } catch (e) { void e; }
 }
 
+function pushPuzzle() {
+  const bridge = window.DailyMazeBridge;
+  if (!bridge) return;
+  safe(() => DailyWidget.updatePuzzle(bridge.getPuzzle()));
+}
+
 function pushProgress() {
   const bridge = window.DailyMazeBridge;
   if (!bridge) return;
@@ -32,10 +45,8 @@ function pushProgress() {
 async function wire() {
   const bridge = window.DailyMazeBridge;
   if (!bridge) return;                       // 页面还没就绪，不该发生
-  let native = false;
-  try { native = (await DailyWidget.isAvailable()).available; } catch (e) { void e; }
-  if (!native) return;                       // 没放桌面组件，什么都不做
 
+  // 无条件落盘 + 注册监听，不查 isAvailable、不提前 return
   await safe(() => DailyWidget.updatePuzzle(bridge.getPuzzle()));
   pushProgress();
 
@@ -43,7 +54,7 @@ async function wire() {
   window.addEventListener('dailymaze:state', pushProgress);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {
-      safe(() => DailyWidget.updatePuzzle(bridge.getPuzzle()));
+      pushPuzzle();
       pushProgress();
     }
   });

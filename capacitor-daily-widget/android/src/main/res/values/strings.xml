@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+  <string name="widget_label">每日一盘</string>
   <string name="widget_desc">每天一盘运算门迷宫，动动脑子</string>
+  <string name="widget_empty">打开应用生成今日一盘</string>
 </resources>

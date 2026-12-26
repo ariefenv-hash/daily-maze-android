@@ -19,7 +19,10 @@
 - **RemoteViews 不能跑 WebView / JS / CSS**，也不支持任意自定义 View。桌面组件只能是「原生重绘的极简版」，
   24 个运算门不上桌面。想画完整盘面必须走 Glance/Compose 或系统 `RemoteViews` 的有限控件集，
   那已经不是「小组件」而是第二套 UI 实现，与本轮「简洁」的目标相悖。
-- `updatePeriodMillis=86400000` 只是**请求**，系统可推迟；所以插件里额外发了一次主动广播。
+- `updatePeriodMillis=86400000` 只是**请求**，系统可推迟；所以插件里额外发了一次主动广播，
+  `onEnabled` / `onUpdate` / 拉伸回调与 `ACTION_REFRESH` 全部收敛到 `paintAll()`。
+- 添加组件时系统可能只渲染 `initialLayout`、不立刻发 `APPWIDGET_UPDATE`，所以该布局的默认值
+  就是完整的空状态骨架（`? → ?` + 「打开应用生成今日一盘」），不含假盘面数字。
 - 桌面组件**不产生新玩法**：点开就回到同一张盘，仍是每日一题、一个动词。
 - 编译由仓库根的 GitHub Actions（`assembleDebug`）验证；本地开发时 `npm run build:apk` 复跑。
 - `capacitor.plugins.json` 由 `cap sync` 生成，Capacitor 7 的 `PluginManager` 自动注册，
@@ -32,8 +35,10 @@
 ```ts
 import { DailyWidget } from 'capacitor-daily-widget';
 const bridge = window.DailyMazeBridge;
-const { available } = await DailyWidget.isAvailable();
-if (available) await DailyWidget.updatePuzzle(bridge.getPuzzle());
+// 不查 isAvailable()：部分系统/启动器会延迟上报 widget id，闸门会让接线层直接退出
+await DailyWidget.updatePuzzle(bridge.getPuzzle());
+window.addEventListener('dailymaze:state', () =>
+  DailyWidget.updateProgress(bridge.getProgress()));
 ```
 
 `app.js` 暴露的 `DailyMazeBridge.getPuzzle()` 是唯一数据源，接线层不新增字段。
@@ -42,8 +47,9 @@ Web 端 `DailyWidgetWeb` 静默返回 `scheduled:false`，所以纯静态 Pages 
 
 ## 本仓库已接线的增强
 
-- **自由调整**：`res/xml/daily_widget_info.xml` 放开 `minResize*` / `maxResize*` 与
-  `resizeMode`，默认建议 2×2；`DailyWidgetProvider.onAppWidgetOptionsChanged()` 按
+- **自由调整**：`res/xml/daily_widget_info.xml` 放开 `minResize*` 与 `resizeMode`，
+  默认建议 2×2；不写死超出屏幕的 `maxResize*`，避免部分 OEM picker 直接过滤掉组件；
+  `previewLayout` 让 Android 12+ picker 用真实布局渲染预览卡片；`DailyWidgetProvider.onAppWidgetOptionsChanged()` 按
   `OPTION_APPWIDGET_*` 分紧凑 / 标准 / 扩展三档，动态改字号（`COMPLEX_UNIT_SP`）与
   `widget_extra` 概况区块可见性。
 - **概况**：`updateProgress()` 接收 Web 侧 `getProgress()` 的快照，显示盘面尺寸、
@@ -51,3 +57,6 @@ Web 端 `DailyWidgetWeb` 静默返回 `scheduled:false`，所以纯静态 Pages 
 - **字体穿透**：`values/styles.xml` 的 `@style/WidgetText` 只用系统 `sans` + `sp`，
   跟随厂商主题字体与系统字号。
 - **应用图标**：由仓库根 `scripts/gen-launcher-icons.py` 生成，CI 断言已打进 APK。
+- **入包断言**：CI 的 `Verify app widget packaged in APK` 校验合并后 manifest 的 receiver、
+  `res/xml/daily_widget_info.xml` / `res/layout/daily_widget.xml` / `widget_bg.xml`、
+  dex 内两个类、APK 侧插件注册与 `widget-bridge.js`，防止「源码修好了 APK 里还是旧实现」。

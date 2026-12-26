@@ -137,6 +137,31 @@ jobs:
           echo "  启动画面：APK 内零 Capacitor splash 残留（源码指向由 verify:web 验）"
           echo "图标已入 APK：$(grep -c 'ic_launcher' /tmp/apk-list.txt) 条"
 
+      - name: Verify app widget packaged in APK
+        run: |
+          APK=android/app/build/outputs/apk/debug/app-debug.apk
+          # 1) 合并后的 AndroidManifest.xml（二进制 AXML，string pool 去 NUL 再匹配）
+          unzip -p "$APK" AndroidManifest.xml > /tmp/apk-manifest.xml
+          python3 -c "
+          d = open('/tmp/apk-manifest.xml', 'rb').read().replace(b'\x00', b'')
+          for k in [b'DailyWidgetProvider', b'android.appwidget.provider', b'android.appwidget.action.APPWIDGET_UPDATE']:
+              assert k in d, 'APK manifest 缺 ' + k.decode()
+          print('  receiver 已合并进 APK')
+          "
+          # 2) 组件资源三件套入包
+          for F in res/xml/daily_widget_info.xml res/layout/daily_widget.xml res/drawable/widget_bg.xml; do
+            unzip -Z1 "$APK" | grep -qx "$F" || { echo "::error::APK 缺少 $F"; exit 1; }
+          done
+          # 3) 插件与 Provider 两个类真进 dex
+          unzip -p "$APK" classes2.dex | grep -aq 'DailyWidgetProvider'
+          unzip -p "$APK" classes2.dex | grep -aq 'DailyWidgetPlugin'
+          # 4) APK 侧插件注册与 Web→原生接线
+          unzip -p "$APK" assets/capacitor.plugins.json | grep -q 'DailyWidgetPlugin'
+          unzip -p "$APK" assets/public/widget-bridge.js > /tmp/widget-bridge-in-apk.js
+          grep -q 'updatePuzzle' /tmp/widget-bridge-in-apk.js
+          grep -q 'dailymaze:state' /tmp/widget-bridge-in-apk.js
+          echo "  桌面组件：receiver / 资源 / dex / 注册 / 接线全部入 APK"
+
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
