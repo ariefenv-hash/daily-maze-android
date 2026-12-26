@@ -617,6 +617,7 @@
   }
   function wire() {
     probe();
+    window.addEventListener("load", probe, { once: true });
     const mq = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)");
     if (mq && mq.addEventListener) mq.addEventListener("change", (e) => paint(e.matches));
     document.addEventListener("visibilitychange", () => {

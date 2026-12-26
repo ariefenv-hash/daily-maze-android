@@ -121,6 +121,12 @@ jobs:
             unzip -p "$APK" "$X" > /tmp/one-launcher.xml
             python3 -c "d=open('/tmp/one-launcher.xml','rb').read(); assert b'monochrome' in d.replace(b'\x00',b''), f'themed icon 未声明 monochrome: $X'"
           done
+          # 动态色桥必须真的进 APK，而非只存在于源码 assets 目录
+          unzip -p "$APK" assets/public/theme-bridge.js > /tmp/theme-bridge-in-apk.js
+          grep -q 'getSystemColors' /tmp/theme-bridge-in-apk.js
+          grep -q 'MaterialYou' /tmp/theme-bridge-in-apk.js
+          unzip -p "$APK" assets/capacitor.plugins.json | grep -q 'MaterialYouPlugin'
+          echo "  动态色接线已入 APK"
           echo "  themed icon：monochrome 层已声明"
           # 解出 APK 内的单色层与源码比对尺寸
           MO=$(unzip -Z1 "$APK" | grep 'ic_launcher_monochrome' | grep xxxhdpi | head -1)

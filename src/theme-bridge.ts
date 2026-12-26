@@ -121,6 +121,9 @@ async function probe() {
 
 function wire() {
   probe();
+  // head 里的同步脚本可能早于 Capacitor 的 native-bridge.js 注入；load 后再取一次，
+  // probe() 幂等，取到的是同一套色板，不会产生二次换色闪烁。
+  window.addEventListener('load', probe, { once: true });
   // 系统切深浅：从缓存的两套色板直接重绘，不必再走原生桥
   const mq = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
   if (mq && mq.addEventListener) mq.addEventListener('change', (e) => paint(e.matches));
