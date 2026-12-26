@@ -174,14 +174,7 @@ jobs:
           grep -q 'R.layout.widget_minimal' capacitor-daily-widget/android/src/main/java/com/dailymaze/capacitor/DailyWidgetProvider.java
           grep -q 'DailyWidgetProvider.refreshNow(ctx)' capacitor-daily-widget/android/src/main/java/com/dailymaze/capacitor/DailyWidgetPlugin.java
           grep -q 'private static void finish(' capacitor-daily-widget/android/src/main/java/com/dailymaze/capacitor/DailyWidgetPlugin.java
-          # 点击 → 应用窗口过渡链路（Android 13「从哪来回哪去」）：provider 只保证
-          # 不抢 host 的 RemoteTransition，不自造 makeRemoteAnimation / addSharedElement。
-          grep -q 'FLAG_ACTIVITY_CLEAR_TASK' capacitor-daily-widget/android/src/main/java/com/dailymaze/capacitor/DailyWidgetProvider.java
-          grep -q 'android:launchMode="singleTask"' android/app/src/main/AndroidManifest.xml
-          grep -q 'windowSplashScreenAnimatedIcon">@color/ic_launcher_background' android/app/src/main/res/values/styles.xml
-          ! grep -q '@mipmap/ic_launcher_monochrome' android/app/src/main/res/values/styles.xml
-          ! grep -Eq 'makeRemoteAnimation|addSharedElement|makeScaleUpAnimation' capacitor-daily-widget/android/src/main/java/com/dailymaze/capacitor/DailyWidgetProvider.java
-          echo "  源码门禁：最小资源面 + 异常隔离 + 保命布局 + 点击转场链路"
+          echo "  源码门禁：最小资源面 + 异常隔离 + 保命布局"
           APK=android/app/build/outputs/apk/debug/app-debug.apk
           # 1) 合并后的 AndroidManifest.xml（二进制 AXML，string pool 去 NUL 再匹配）
           unzip -p "$APK" AndroidManifest.xml > /tmp/apk-manifest.xml

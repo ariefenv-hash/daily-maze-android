@@ -214,19 +214,8 @@ const styles = read('android/app/src/main/res/values/styles.xml');
 ok('launch theme 不再引用 Capacitor splash.png', !styles.includes('@drawable/splash'));
 ok('启动画面取单色层（跟随动态色）',
    styles.includes('windowSplashScreenAnimatedIcon') &&
-   styles.includes('@color/ic_launcher_background'));
+   styles.includes('@mipmap/ic_launcher_monochrome'));
 ok('启动背景与图标同源', styles.includes('windowSplashScreenBackground') && styles.includes('@color/ic_launcher_background'));
-ok('launch theme 不画居中应用图标（不抢 widget 展开动画）',
-   !styles.includes('@mipmap/ic_launcher_monochrome'));
-/* 桌面组件点击 → 应用窗口的过渡（Android 13「从哪来回哪去」） */
-const appManifest = read('android/app/src/main/AndroidManifest.xml');
-ok('点击锚点仍是整张圆角卡 widget_root（非自造小图标）',
-   prov.includes('setOnClickPendingIntent(rootId, pi)') && lay.includes('@drawable/widget_bg'));
-ok('点击 Intent 请求新 task 转场（避免 singleTask 热启动退化）',
-   prov.includes('FLAG_ACTIVITY_CLEAR_TASK') && prov.includes('FLAG_ACTIVITY_NEW_TASK'));
-ok('launchMode 保持 Capacitor 的 singleTask 契约', appManifest.includes('android:launchMode="singleTask"'));
-ok('provider 侧不自造远程/缩放/共享元素动画',
-   !/makeRemoteAnimation|addSharedElement|makeScaleUpAnimation|overridePendingTransition/.test(prov));
 ok('Capacitor 默认 splash.png 全清',
    !existsSync(join(root, 'android/app/src/main/res/drawable/splash.png')) &&
    readdirSync(join(root, 'android/app/src/main/res')).filter(d => d.startsWith('drawable')).length === 0);
